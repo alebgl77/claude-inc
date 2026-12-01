@@ -25,6 +25,12 @@ finally:
 KB = route.compile_kb()
 
 
+def write_lf(path, text):
+    """Path.write_text(newline=...) needs Python 3.10; the helpers support 3.9."""
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
 def decision(**changes):
     value = {"version": 1, "kbDigest": KB["digest"], "mode": "direct", "class": "triage-incoming-nda",
              "assignments": [{"department": "legal", "skills": ["triage-nda"], "task": "Classify the supplier NDA and list the fixes", "dependsOn": []}],
@@ -73,17 +79,17 @@ class KnowledgeBaseTests(unittest.TestCase):
             self.assertEqual(route.compile_kb(copy)["digest"], KB["digest"])
             manual = copy / "skills/triage-nda/SKILL.md"
             text = manual.read_text(encoding="utf-8")
-            manual.write_text(text.replace("- Typical requests: ", '- Typical requests: "screen this confidentiality deed", ', 1), encoding="utf-8", newline="\n")
+            write_lf(manual, text.replace("- Typical requests: ", '- Typical requests: "screen this confidentiality deed", ', 1))
             changed = route.compile_kb(copy)
             self.assertNotEqual(changed["digest"], KB["digest"])
             self.assertIn("screen this confidentiality deed", next(item for item in changed["skills"] if item["id"] == "triage-nda")["requests"])
             self.assertEqual(route.rank(changed, "screen this confidentiality deed")[0], "triage-nda")
-            manual.write_text(text.replace("## When to use", "## Whenever"), encoding="utf-8", newline="\n")
+            write_lf(manual, text.replace("## When to use", "## Whenever"))
             with self.assertRaises(route.RouteError):
                 route.compile_kb(copy)
-            manual.write_text(text, encoding="utf-8", newline="\n")
+            write_lf(manual, text)
             charter = copy / "agents/legal.md"
-            charter.write_text(charter.read_text(encoding="utf-8").replace("| `triage-nda` |", "| triage |"), encoding="utf-8", newline="\n")
+            write_lf(charter, charter.read_text(encoding="utf-8").replace("| `triage-nda` |", "| triage |"))
             with self.assertRaises(route.RouteError):
                 route.compile_kb(copy)
 

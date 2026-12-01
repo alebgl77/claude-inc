@@ -341,6 +341,7 @@ rollback_changes() {
     fi
   done <"$reverse"
   rm -f "$reverse"
+  # shellcheck disable=SC2034  # recorded when recovery fails; nothing reads it yet
   [ "$failed" = "no" ] || { ROLLBACK_FAILED="yes"; printf 'claude-inc: automatic recovery incomplete; retain and inspect %s\n' "$ROLLBACK" >&2; return 1; }
   return 0
 }
@@ -625,6 +626,7 @@ defer_install_onboarding() {
 if [ "$ONBOARD" = "yes" ]; then
   ENGINE="${CLAUDE_INC_ENGINE:-claude}"
   if [ "$NO_BIN" = "no" ] && [ -t 0 ] && [ -t 1 ] && command -v "$ENGINE" >/dev/null 2>&1 && [ -f "$SRC/bin/company" ]; then
+    # shellcheck disable=SC1075  # a nested if inside else, balanced by the two closing fi
     if [ "$PROJECT" = "yes" ]; then if ! bash "$SRC/bin/company" onboard; then say "onboarding did not complete"; defer_install_onboarding; fi
     else if ! bash "$SRC/bin/company" onboard --global; then say "onboarding did not complete"; defer_install_onboarding; fi; fi
   else defer_install_onboarding; fi

@@ -52,6 +52,15 @@ are available from `main` and have not been tagged as a release.
   `--what-if TASK` view, JSON output and a `--check` exit status. There is no
   schema change, and resume prompts carry the computed result instead of asking
   the assistant to compare hashes by hand.
+- `scripts/check.sh` runs what CI runs locally; `CONTRIBUTING.md` explains it.
+- Actions are pinned to full commit SHAs, `setup-python` is on one version in every
+  workflow, jobs have timeouts, and `.github/dependabot.yml` keeps the actions and the
+  optional Growth parser requirement current.
+- The Claude Code version CI validates with moved to `.github/claude-code-version`. A weekly
+  `claude-code-canary` job validates the plugin with the stable release and warns
+  when the pin is behind, since a pin that nothing renews went stale once already.
+- shellcheck at warning level on `bin/company`, `install.sh` and the shell tests
+  (comment-only directives; no control flow changed). `__pycache__` and `*.pyc` are ignored.
 
 ### Changed
 - Renamed the Claude Code plugin from `claude-inc` to `orgware`. Claude Code 2.1.287
@@ -104,7 +113,6 @@ are available from `main` and have not been tagged as a release.
 - Refreshed the company illustration and social preview for the nine-department
   roster and peer CEO, CTO, and CAIO executives; aligned the standup and current
   documentation with the department roster and supported reviewers.
-
 ### Fixed
 - Distinguished the development source from the published roster in package
   versions, installation guidance and the public company page.
@@ -112,6 +120,19 @@ are available from `main` and have not been tagged as a release.
   repository bootstrap downloads; third-party skill research remains separate.
 - Included the homepage hero and social preview assets in the static Pages
   artifact; social metadata uses the PNG preview for sharing.
+- CI: 18 of the 19 `! grep -q` assertions in the compliance workflow could not fail
+  their step, because bash exempts a negated command from `set -e`. They guarded the
+  onboarding profile cases (a path or profile text leaking into a prompt, an error
+  naming a path). A copy of `bin/company` that leaked the injected path passed the
+  231-line step with exit 0. The cases now live in `tests/onboarding_safety.sh`, which
+  refuses through a helper that does fail, runs against a throwaway directory so it
+  can be rerun, and proves its own power: `--prove` runs the cases on a copy whose
+  prompt leaks and requires them to fail. `scripts/validate.py` rejects a bare
+  negated statement in a workflow or shell test, and a third-party action that is not
+  pinned to a full commit SHA.
+- The Python tests `test_impact` and `test_route` failed under Python 3.9 (13 errors:
+  `Path.write_text(newline=)` needs 3.10), although the helpers run there. A Python
+  3.9 job now runs every Python test on each change.
 
 ## [1.5.1] - 2026-09-08
 

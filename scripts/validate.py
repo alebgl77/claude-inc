@@ -7,6 +7,7 @@ A PR that breaks the org fails CI.
 
 Usage: python3 scripts/validate.py
 """
+import glob
 import json
 import os
 import re
@@ -523,7 +524,8 @@ def check_onboarding(cli, skills):
         err("install.sh NoBin onboarding guidance must use the plugin helper")
     if 'Install the Claude Code plugin, then run: /orgware:onboard' not in installer_ps:
         err("install.ps1 NoBin onboarding guidance must use the plugin helper")
-    workflow_ci = open(".github/workflows/validate.yml", encoding="utf-8").read()
+    workflow_ci = (open(".github/workflows/validate.yml", encoding="utf-8").read()
+                   + open("tests/onboarding_safety.sh", encoding="utf-8").read())
     for marker in [
         "exact-32768", "nul-under-limit", "duplicate-department",
         "reordered-frontmatter", "profile-context", "invalid-project-no-fallback",
@@ -562,8 +564,46 @@ def check_powershell_installer():
         err(f"{script}: PowerShell syntax error\n{detail}")
 
 
+# Bash exempts a negated command from `set -e`: a statement like `! grep -q X` can never fail
+# a CI step or a shell test, so a "must not appear" check written that way guards nothing.
+# `refuse` in tests/onboarding_safety.sh, `! cmd || fail`, or `if ...; then exit 1; fi` does.
+NEGATED_STATEMENT = re.compile(r"^\s*!\s+\S")
+USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s+(\S+)")
+PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
+CLAUDE_CODE_PIN = ".github/claude-code-version"
+
+
+def workflow_problems(path, text):
+    """Reasons a workflow or shell test would pass when it should fail, or could change under us."""
+    problems = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if NEGATED_STATEMENT.match(line) and "||" not in line and not line.rstrip().endswith("\\"):
+            problems.append(f"{path}:{number}: a negated command never fails a `set -e` script; "
+                            "use `refuse` or `if ...; then exit 1; fi`")
+        use = USES_LINE.match(line)
+        if use and not use.group(1).startswith("./") and not PINNED_ACTION.fullmatch(use.group(1)):
+            problems.append(f"{path}:{number}: {use.group(1)} must be pinned to a full commit SHA, "
+                            "with the version as a trailing comment")
+    if re.search(r"claude-code@\d", text):
+        problems.append(f"{path}: the Claude Code version belongs in {CLAUDE_CODE_PIN}, not in the workflow")
+    return problems
+
+
+def check_workflows():
+    paths = sorted(glob.glob(".github/workflows/*.yml") + glob.glob("tests/*.sh") + glob.glob("scripts/*.sh"))
+    for path in paths:
+        for problem in workflow_problems(path, open(path, encoding="utf-8").read()):
+            err(problem)
+    if not os.path.exists(CLAUDE_CODE_PIN):
+        err(f"{CLAUDE_CODE_PIN}: missing")
+    elif not re.fullmatch(r"\d+\.\d+\.\d+\s*", open(CLAUDE_CODE_PIN, encoding="utf-8").read()):
+        err(f"{CLAUDE_CODE_PIN}: must hold one version such as 2.1.322")
+    elif "claude-code-version" not in open(".github/workflows/validate.yml", encoding="utf-8").read():
+        err(f"validate.yml must read the Claude Code version from {CLAUDE_CODE_PIN}")
+
+
 def check_scripts():
-    for script in ["bin/company", "install.sh", "scripts/validate.py"]:
+    for script in ["bin/company", "install.sh", "scripts/validate.py", "scripts/check.sh", "tests/onboarding_safety.sh"]:
         if script.endswith(".py"):
             if subprocess.run([sys.executable, "-c", f"compile(open('{script}').read(), '{script}', 'exec')"],
                               capture_output=True).returncode:
@@ -611,6 +651,7 @@ def main():
     check_packaging(cli)
     check_onboarding(cli, skills)
     check_scripts()
+    check_workflows()
 
     staff = len(STAFF & set(skills))
     print(f"Claude, Inc.: {len(skills)} skills across {EXPECTED_DEPARTMENTS} departments, 2 executives and a routing desk "

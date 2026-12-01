@@ -1,0 +1,18 @@
+version: 2
+
+updates:
+  # Actions are pinned to full commit SHAs; Dependabot moves the SHA and the trailing version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+
+  # The optional offline Growth parser, pinned in requirements-optional.txt.
+  - package-ecosystem: pip
+    directory: /skills/account-intelligence/scripts
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps

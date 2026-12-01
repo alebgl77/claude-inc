@@ -10,6 +10,13 @@ import tempfile
 import unittest
 from unittest import mock
 
+
+def write_lf(path, text):
+    """Path.write_text(newline=...) needs Python 3.10; the helpers support 3.9."""
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "skills/chief-of-staff/scripts/project.py"
 spec = importlib.util.spec_from_file_location("company_project_impact_tests", HELPER)
@@ -40,7 +47,7 @@ class ImpactTests(unittest.TestCase):
 
     def submit(self, task_id, content, path=None):
         path = path or task_id + ".md"
-        (self.directory / path).write_text(content, encoding="utf-8", newline="\n")
+        write_lf(self.directory / path, content)
         self.workspace.mutate("task.submit", task_id, artifacts=[path], summary="Checks actually run")
 
     def accept(self, task_id):

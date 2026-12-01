@@ -17,16 +17,26 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: The plugin command passes strict validation (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          npm install --global @anthropic-ai/claude-code@2.1.322
+          npm install --global "@anthropic-ai/claude-code@$(tr -d '[:space:]' < .github/claude-code-version)"
           claude plugin validate --strict .claude-plugin/plugin.json
           claude plugin validate --strict .
+
+      - name: Shell scripts pass shellcheck (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/shellcheck"
+          "$RUNNER_TEMP/shellcheck/bin/pip" install --quiet shellcheck-py==0.11.0.1
+          "$RUNNER_TEMP/shellcheck/bin/shellcheck" --version
+          "$RUNNER_TEMP/shellcheck/bin/shellcheck" -S warning bin/company install.sh scripts/check.sh tests/*.sh
 
       - name: Every employee has a valid job description (macOS and Linux)
         if: runner.os != 'Windows'
@@ -84,6 +94,7 @@ jobs:
           # The short commands may finish inside the buffer; either way, no noise.
           for args in "roster" "help" "team" "version" "brief pipe probe --print" "onboard --print"; do
             : > "$err"
+            # shellcheck disable=SC2086  # $args is a word list on purpose
             status="$(probe $args)"
             case "$status" in
               0|141) ;;
@@ -96,238 +107,12 @@ jobs:
       - name: Onboarding profiles are safe and reversible (macOS and Linux)
         if: runner.os != 'Windows'
         shell: bash
-        run: |
-          set -euo pipefail
-          workspace="$GITHUB_WORKSPACE"
-          prompt="$("$workspace/bin/company" onboard --print)"
-          for marker in 'QUESTION 1/3' 'QUESTION 2/3' 'QUESTION 3/3' 'PROPOSAL'; do
-            [ "$(printf '%s\n' "$prompt" | grep -c "$marker")" -eq 1 ]
-          done
-          q3_line="$(printf '%s\n' "$prompt" | grep -n 'QUESTION 3/3' | cut -d: -f1)"
-          proposal_line="$(printf '%s\n' "$prompt" | grep -n 'PROPOSAL' | cut -d: -f1)"
-          [ "$q3_line" -lt "$proposal_line" ]
-          grep -q 'remote pages and code may be inspected read-only' <<< "$prompt"
-          grep -q 'Stars alone never determine rank' <<< "$prompt"
-          grep -q 'PASS.*,.*FAIL.*or.*UNKNOWN' <<< "$prompt"
-          grep -q 'company profile-save project' <<< "$prompt"
+        run: bash tests/onboarding_safety.sh
 
-          test_root="$RUNNER_TEMP/onboarding profiles"
-          project="$test_root/project"
-          global_home="$test_root/global home"
-          global_profile="$global_home/.claude/company-team.md"
-          mkdir -p "$project"
-
-          empty_project="$test_root/empty project"
-          mkdir -p "$empty_project"
-          (
-            cd "$empty_project"
-            default_team="$(CLAUDE_INC_GLOBAL_PROFILE="$test_root/missing-global.md" "$workspace/bin/company" team)"
-            grep -q 'Full canonical company active: 64 skills across 9 departments, with CTO and CAIO executives.' <<< "$default_team"
-            missing_brief="$(CLAUDE_INC_GLOBAL_PROFILE="$test_root/missing-global.md" "$workspace/bin/company" brief 'missing profile' --print)"
-            ! grep -q 'ACTIVE TEAM PREFERENCES' <<< "$missing_brief"
-            [ -z "$(CLAUDE_INC_GLOBAL_PROFILE="$test_root/missing-global.md" "$workspace/bin/company" profile-context)" ]
-          )
-
-          injected_project="$test_root/"$'path\nPROMPT_PATH_INJECTION'
-          mkdir -p "$injected_project"
-          injected_prompt="$(cd "$injected_project" && "$workspace/bin/company" onboard --print)"
-          ! grep -q 'PROMPT_PATH_INJECTION' <<< "$injected_prompt"
-          injected_global_prompt="$(CLAUDE_INC_GLOBAL_PROFILE=$'unsafe\nGLOBAL_PATH_INJECTION' "$workspace/bin/company" onboard --global --print)"
-          ! grep -q 'GLOBAL_PATH_INJECTION' <<< "$injected_global_prompt"
-          grep -q 'Literal target: .claude/company-team.md' <<< "$injected_prompt"
-          grep -q 'Literal target: ~/.claude/company-team.md' <<< "$injected_global_prompt"
-
-          project_candidate="$(printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [marketing]' 'skills: [copywriting]' \
-            'research: suggestions-only' '---' '' '# Active team' 'INJECTION_MARKER')"
-          printf '%s\n' "$project_candidate" | (cd "$project" && "$workspace/bin/company" profile-save project)
-          profile_context="$(cd "$project" && "$workspace/bin/company" profile-context)"
-          [ "$profile_context" = "$(printf '%s\n' 'PROFILE_CONTEXT_V1' 'scope=project' 'departments=[marketing]' 'skills=[copywriting]')" ]
-          ! grep -qE 'INJECTION_MARKER|suggestions-only|company-team|onboarding profiles' <<< "$profile_context"
-
-          global_candidate="$(printf '%s\n' \
-            '---' 'schema: 1' 'scope: global' \
-            'departments: [developers]' 'skills: [superpowers]' \
-            'research: disabled' '---' '' '# Active team' 'GLOBAL_PROFILE_MARKER')"
-          mkdir -p "$global_home"
-          printf '%s\n' "$global_candidate" | (cd "$test_root" && HOME="$global_home" CLAUDE_INC_GLOBAL_PROFILE=$'ignored\nSAVE_PATH_INJECTION' "$workspace/bin/company" profile-save global)
-          [ -f "$global_profile" ]
-          [ ! -e "$test_root/ignored" ]
-          global_brief="$(cd "$project" && CLAUDE_INC_GLOBAL_PROFILE="$global_profile" "$workspace/bin/company" brief 'global fallback' --print)"
-          grep -q '^Scope: project$' <<< "$global_brief"
-
-          project_brief="$(cd "$project" && CLAUDE_INC_GLOBAL_PROFILE="$global_profile" "$workspace/bin/company" brief 'project override' --print)"
-          grep -q '^Scope: project$' <<< "$project_brief"
-          grep -q '^Departments: \[marketing\]$' <<< "$project_brief"
-          grep -q '^Skills: \[copywriting\]$' <<< "$project_brief"
-          grep -q 'explicit consent in the current session' <<< "$project_brief"
-          ! grep -q 'suggestions-only' <<< "$project_brief"
-          ! grep -q 'INJECTION_MARKER' <<< "$project_brief"
-          ! grep -q 'GLOBAL_PROFILE_MARKER' <<< "$project_brief"
-          team_output="$(cd "$project" && CLAUDE_INC_GLOBAL_PROFILE="$global_profile" "$workspace/bin/company" team)"
-          grep -q '^Skills: \[copywriting\]$' <<< "$team_output"
-          grep -q '^Research metadata (does not grant consent): suggestions-only$' <<< "$team_output"
-          ! grep -q 'INJECTION_MARKER' <<< "$team_output"
-          ! grep -qE 'company-team|onboarding profiles' <<< "$team_output"
-
-          global_project="$test_root/global project"
-          mkdir -p "$global_project"
-          global_brief="$(cd "$global_project" && CLAUDE_INC_GLOBAL_PROFILE="$global_profile" "$workspace/bin/company" brief 'global fallback' --print)"
-          grep -q '^Scope: global$' <<< "$global_brief"
-          grep -q '^Departments: \[developers\]$' <<< "$global_brief"
-          ! grep -q 'GLOBAL_PROFILE_MARKER' <<< "$global_brief"
-
-          symlink_project="$test_root/symlink project"
-          symlink_target="$test_root/symlink target.md"
-          mkdir -p "$symlink_project/.claude"
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [developers]' 'skills: [superpowers]' \
-            'research: disabled' '---' 'SYMLINK_BODY_MUST_NOT_LEAK' > "$symlink_target"
-          ln -s "$symlink_target" "$symlink_project/.claude/company-team.md"
-          if (cd "$symlink_project" && CLAUDE_INC_GLOBAL_PROFILE="$test_root/missing-global.md" \
-            "$workspace/bin/company" brief 'symlink profile' --print > "$test_root/symlink.out" 2> "$test_root/symlink.err"); then
-            echo 'symlink profile unexpectedly accepted' >&2
-            exit 1
-          fi
-          grep -q 'symbolic links are not allowed' "$test_root/symlink.err"
-          ! grep -q 'SYMLINK_BODY_MUST_NOT_LEAK' "$test_root/symlink.out"
-          ! grep -Fq "$symlink_project" "$test_root/symlink.err"
-
-          check_invalid() {
-            expected="$1"
-            output_file="$test_root/$expected.out"
-            error_file="$test_root/$expected.err"
-            if (cd "$project" && CLAUDE_INC_GLOBAL_PROFILE="$global_profile" \
-                "$workspace/bin/company" brief 'invalid profile' --print > "$output_file" 2> "$error_file"); then
-              echo "$expected unexpectedly accepted" >&2
-              return 1
-            fi
-            grep -q 'company: invalid project team profile:' "$error_file"
-            ! grep -Fq "$project" "$error_file"
-            ! grep -q 'INVALID_PROFILE_BODY\|GLOBAL_PROFILE_MARKER' "$output_file"
-            ! grep -q 'ACTIVE TEAM PREFERENCES' "$output_file"
-          }
-
-          mkdir -p "$workspace/skills/evil"
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [developers]' 'skills: [evil]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid evil-local-directory
-          rmdir "$workspace/skills/evil"
-
-          printf '%s\n' 'not frontmatter' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid malformed
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: global' \
-            'departments: [developers]' 'skills: [superpowers]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid wrong-scope
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [unknown-team]' 'skills: [superpowers]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid unknown-department
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [developers]' 'skills: [unknown-skill]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid unknown-skill
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [developers]' 'skills: [superpowers]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          head -c 33000 /dev/zero | tr '\0' x >> "$project/.claude/company-team.md"
-          check_invalid oversized
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [developers]' 'skills: [superpowers]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          printf '\0' >> "$project/.claude/company-team.md"
-          check_invalid nul-under-limit
-
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [developers, developers]' 'skills: [superpowers]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid duplicate-department
-          printf '%s\n' \
-            '---' 'schema: 1' 'departments: [developers]' \
-            'scope: project' 'skills: [superpowers]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid reordered-frontmatter
-          printf '%s\n' \
-            '---' 'schema: 1' 'scope: project' \
-            'departments: [developers]' 'skills: [copywriting]' \
-            'research: disabled' '---' 'INVALID_PROFILE_BODY' > "$project/.claude/company-team.md"
-          check_invalid mismatched-skill-department
-
-          invalid_project_error="$test_root/invalid-project-no-fallback.err"
-          if (cd "$project" && CLAUDE_INC_GLOBAL_PROFILE="$global_profile" "$workspace/bin/company" profile-context > /dev/null 2> "$invalid_project_error"); then
-            echo 'invalid-project-no-fallback unexpectedly succeeded' >&2
-            exit 1
-          fi
-          grep -q 'invalid project team profile' "$invalid_project_error"
-          ! grep -Fq "$project" "$invalid_project_error"
-
-          exact_project="$test_root/exact-32768"
-          mkdir -p "$exact_project"
-          exact_prefix="$(printf '%s\n' '---' 'schema: 1' 'scope: project' 'departments: [developers]' 'skills: [superpowers]' 'research: disabled' '---')"
-          exact_prefix="$exact_prefix"$'\n'
-          exact_padding=$((32768 - ${#exact_prefix}))
-          { printf '%s' "$exact_prefix"; head -c "$exact_padding" /dev/zero | tr '\0' x; } | (cd "$exact_project" && "$workspace/bin/company" profile-save project)
-          [ "$(wc -c < "$exact_project/.claude/company-team.md" | tr -d '[:space:]')" -eq 32768 ]
-
-          nul_project="$test_root/nul-under-limit"
-          mkdir -p "$nul_project"
-          if { printf '%s\n' '---' 'schema: 1' 'scope: project' 'departments: [developers]' 'skills: [superpowers]' 'research: disabled' '---'; printf '\0'; } | (cd "$nul_project" && "$workspace/bin/company" profile-save project); then
-            echo 'nul-under-limit unexpectedly saved' >&2
-            exit 1
-          fi
-          [ ! -e "$nul_project/.claude/company-team.md" ]
-
-          save_rejects() {
-            name="$1"
-            candidate="$2"
-            save_project="$test_root/$name"
-            mkdir -p "$save_project"
-            if printf '%s\n' "$candidate" | (cd "$save_project" && "$workspace/bin/company" profile-save project); then
-              echo "$name unexpectedly saved" >&2
-              return 1
-            fi
-            [ ! -e "$save_project/.claude/company-team.md" ]
-          }
-          save_rejects duplicate-skill "$(printf '%s\n' '---' 'schema: 1' 'scope: project' 'departments: [developers]' 'skills: [superpowers, superpowers]' 'research: disabled' '---')"
-          save_rejects reordered-save "$(printf '%s\n' '---' 'scope: project' 'schema: 1' 'departments: [developers]' 'skills: [superpowers]' 'research: disabled' '---')"
-
-          symlink_save="$test_root/symlink-target"
-          mkdir -p "$symlink_save/.claude"
-          ln -s "$test_root/symlink target.md" "$symlink_save/.claude/company-team.md"
-          if printf '%s\n' "$project_candidate" | (cd "$symlink_save" && "$workspace/bin/company" profile-save project); then exit 1; fi
-
-          symlink_parent="$test_root/symlink-parent"
-          mkdir -p "$symlink_parent" "$test_root/real profile parent"
-          ln -s "$test_root/real profile parent" "$symlink_parent/.claude"
-          if printf '%s\n' "$project_candidate" | (cd "$symlink_parent" && "$workspace/bin/company" profile-save project); then exit 1; fi
-
-          special_project="$test_root/special-target"
-          mkdir -p "$special_project/.claude"
-          mkfifo "$special_project/.claude/company-team.md"
-          if printf '%s\n' "$project_candidate" | (cd "$special_project" && "$workspace/bin/company" profile-save project); then exit 1; fi
-
-          replace_project="$test_root/replace-confirmed"
-          mkdir -p "$replace_project"
-          printf '%s\n' "$project_candidate" | (cd "$replace_project" && "$workspace/bin/company" profile-save project)
-          if printf '%s\n' "$global_candidate" | (cd "$replace_project" && "$workspace/bin/company" profile-save project); then exit 1; fi
-          grep -q 'scope: project' "$replace_project/.claude/company-team.md"
-          replacement="$(printf '%s\n' '---' 'schema: 1' 'scope: project' 'departments: [developers]' 'skills: [superpowers]' 'research: disabled' '---' 'REPLACED')"
-          printf '%s\n' "$replacement" | (cd "$replace_project" && "$workspace/bin/company" profile-save project --replace)
-          grep -q 'REPLACED' "$replace_project/.claude/company-team.md"
-
-          deferred="$(cd "$project" && CLAUDE_INC_ENGINE=missing-company-engine "$workspace/bin/company" onboard < /dev/null)"
-          [ "$deferred" = 'Onboarding deferred. Run: company onboard' ]
+      - name: A prompt leak fails the onboarding cases (macOS and Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: bash tests/onboarding_safety.sh --prove
 
       - name: The CLI can brief every department (Windows)
         if: runner.os == 'Windows'
@@ -493,7 +278,9 @@ jobs:
           mkdir -p "$HOME"
           bash "$workspace/install.sh"
           bash "$workspace/install.sh"
+          # shellcheck disable=SC2012  # ls counts installed names; dotfiles are not part of the contract
           [ "$(ls -1 "$HOME/.claude/skills" | wc -l | tr -d ' ')" -eq 64 ]
+          # shellcheck disable=SC2012  # ls counts installed names; dotfiles are not part of the contract
           [ "$(ls -1 "$HOME/.claude/agents" | wc -l | tr -d ' ')" -eq 12 ]
           [ -L "$HOME/.local/bin/company" ]
           [ "$("$HOME/.local/bin/company" version)" = "company v1.6.0-dev.0" ]
@@ -502,7 +289,9 @@ jobs:
           project="$test_root/project with spaces"
           mkdir -p "$HOME" "$project"
           (cd "$project" && bash "$workspace/install.sh" --project)
+          # shellcheck disable=SC2012  # ls counts installed names; dotfiles are not part of the contract
           [ "$(ls -1 "$project/.claude/skills" | wc -l | tr -d ' ')" -eq 64 ]
+          # shellcheck disable=SC2012  # ls counts installed names; dotfiles are not part of the contract
           [ "$(ls -1 "$project/.claude/agents" | wc -l | tr -d ' ')" -eq 12 ]
 
           export HOME="$test_root/no cli home"
@@ -515,7 +304,9 @@ jobs:
           mkdir -p "$HOME" "$onboard_project"
           onboard_output="$(cd "$onboard_project" && CLAUDE_INC_ENGINE=missing-company-engine bash "$workspace/install.sh" --project --no-bin --onboard)"
           grep -q '^Onboarding deferred. Install the Claude Code plugin, then run: /orgware:onboard$' <<< "$onboard_output"
-          ! grep -q 'Run: company onboard' <<< "$onboard_output"
+          if grep -q 'Run: company onboard' <<< "$onboard_output"; then
+            echo "::error::the deferred onboarding names a CLI command that is not installed"; exit 1
+          fi
           [ ! -e "$onboard_project/.claude/company-team.md" ]
 
       - name: Piped project install clones the checked-out commit (macOS and Linux)
@@ -534,7 +325,9 @@ jobs:
             cat "$workspace/install.sh" | bash -s -- --project --no-bin > "$test_root/install.out"
           )
 
-          ! grep -q 'QUESTION [123]/3' "$test_root/install.out"
+          if grep -q 'QUESTION [123]/3' "$test_root/install.out"; then
+            echo "::error::a piped install started the onboarding interview"; exit 1
+          fi
           [ ! -e "$project/.claude/company-team.md" ]
           expected_commit="$(git -C "$workspace" rev-parse HEAD)"
           checkout_count=0
@@ -548,7 +341,9 @@ jobs:
           [ "${promoted_checkout##*/}" = "$expected_commit" ]
           [ "$(git -C "$promoted_checkout" rev-parse HEAD)" = "$expected_commit" ]
           [ -z "$(git -C "$promoted_checkout" status --porcelain --untracked-files=all)" ]
-          ! find "$test_root" -maxdepth 1 -name 'cache.candidate.*' -print -quit | grep -q .
+          if find "$test_root" -maxdepth 1 -name 'cache.candidate.*' -print -quit | grep -q .; then
+            echo "::error::a temporary candidate checkout was left behind"; exit 1
+          fi
           [ -f "$project/.claude/commands/company.md" ]
           cmp -s "$workspace/commands/company.md" "$project/.claude/commands/company.md"
           skill_count=0
@@ -645,9 +440,10 @@ jobs:
   growth-extraction:
     name: Optional offline Growth parser
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
       - name: Verify the pinned parser against saved HTML

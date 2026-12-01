@@ -48,6 +48,24 @@ charter's `## Your team` table instead; the routing desk's `eval` reads them fro
 - No placeholder prose. If a section says nothing, delete it.
 - Skills must work with zero external dependencies; optional MCPs may be mentioned as upgrades.
 
+## Checking a change
+
+`bash scripts/check.sh` runs what CI runs: the Python and JavaScript tests, the generated
+files, `scripts/validate.py`, the shell tests and, when installed, shellcheck and actionlint.
+`--quick` skips the slower installer tests and `--strict` fails when a tool is missing.
+
+Three rules keep CI honest:
+
+- A check that something must not appear cannot be written `! grep -q X`. Bash exempts a
+  negated command from `set -e`, so that line never fails. Use `refuse grep -q X` in
+  `tests/onboarding_safety.sh`, `! grep -q X || fail "..."` in `tests/installers_safety.sh`, or
+  `if grep -q X; then exit 1; fi` in a workflow. `scripts/validate.py` rejects the bare form.
+- Third-party actions are pinned to a full commit SHA with the version as a trailing
+  comment (`uses: owner/action@<sha> # v4`). Dependabot moves both together.
+- The Claude Code version that CI validates the plugin with lives in
+  `.github/claude-code-version`. A weekly job runs the stable release against the plugin and
+  warns when the pin is behind, so bumping it is a one-line pull request.
+
 ## Promotions (improving a skill)
 
 Sharpen triggers, tighten workflows, add a better example. Keep diffs surgical.

@@ -15,14 +15,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 'lts/*'
           package-manager-cache: false
@@ -60,11 +61,31 @@ jobs:
       - name: Skill listing budget tests
         run: python -m unittest discover -s tests -p test_listing.py
 
+      - name: CI assertion guard tests
+        run: python -m unittest discover -s tests -p test_ci_guard.py
+
       - name: Company dataset is current
         run: python scripts/build_company.py --check
 
       - name: Studio dataset is current
         run: python scripts/build_studio.py --check
+
+      - name: Repository validation
+        run: python scripts/validate.py
+
+  helpers-python-39:
+    name: Helper tests (Python 3.9)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.9'
+
+      - name: Every Python test on the oldest supported Python
+        run: python -m unittest discover -s tests -p "test_*.py"
 
       - name: Repository validation
         run: python scripts/validate.py

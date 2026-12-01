@@ -36,7 +36,9 @@ outf() { printf "$@" 2>/dev/null || exit 141; }
 # ---------------------------------------------------------------- org registry
 DEPTS=(developers designers marketing social-media finance small-business legal sales growth)
 STAFF=(chief-of-staff token-accountant cto-advisor skill-vetting appsec-review agent-evaluation ai-workflow-architect agent-reliability ai-data-steward ai-adoption-lead)
+# shellcheck disable=SC2034  # registry arrays, read by scripts/validate.py and the docs builders
 EXECUTIVES=(cto caio)
+# shellcheck disable=SC2034
 DESKS=(router)
 CTO_SKILLS=(cto-advisor skill-vetting appsec-review agent-evaluation)
 CAIO_SKILLS=(ai-workflow-architect agent-reliability ai-data-steward ai-adoption-lead)
@@ -222,6 +224,7 @@ validate_profile() { # $1=path $2=expected scope; stores normalized fields
   PROFILE_RESEARCH="${l6#research: }"
 }
 
+# shellcheck disable=SC2034,SC2155  # ACTIVE_PROFILE is part of the contract; $(pwd) cannot fail here
 resolve_active_profile() { # 0=valid profile, 1=absent, 2=present but invalid
   local project_profile="$(pwd)/.claude/company-team.md" global_profile=""
   ACTIVE_PROFILE=""; ACTIVE_PROFILE_SCOPE=""; ACTIVE_PROFILE_DEPARTMENTS=""
@@ -395,6 +398,7 @@ profile_save() { # $1=scope, optional --replace; candidate comes from stdin
 compose_onboarding() { # $1=scope
   local scope="$1" target save_command
   if [ "$scope" = "global" ]; then
+    # shellcheck disable=SC2088  # the literal text is shown to the user, never expanded
     target='~/.claude/company-team.md'
     save_command='company profile-save global'
   else

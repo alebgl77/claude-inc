@@ -75,7 +75,8 @@ are available from `main` and have not been tagged as a release.
   does not exist. A branch without a pull request now needs a manual run (Actions,
   Run workflow) or a draft pull request to get CI.
 - The Pages workflow runs the complete Python and JavaScript test suites and the repository validation
-  before it builds the site; it ran a subset before. `actions/checkout` moves to v7 (Node 24) and the
+  before it builds the site; it ran a subset before. `actions/checkout` moves to v7 and `actions/upload-pages-artifact` to v5 (Node 24; the
+  v4 upload step still ran a Node 20 action) and the
   Claude Code pin to 2.1.330 (the stable release the weekly job validated), installed with an explicit
   `--allow-scripts` for its postinstall step. The validator's own subprocess calls have timeouts.
 - shellcheck at warning level on `bin/company`, `install.sh` and the shell tests

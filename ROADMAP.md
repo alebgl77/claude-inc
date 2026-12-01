@@ -18,13 +18,19 @@ it does not predict how the market will respond.
 ## The foundation: v1.5.1 plus development source `1.6.0-dev.0`
 
 - Nine departments, 54 department manuals and ten staff manuals: 64 unique skill
-  manuals, with eleven registered agents including CTO and CAIO. These are operating
+  manuals, with twelve registered agents: nine departments, CTO, CAIO, and the routing desk. These are operating
   instructions, not 64 continuously running workers. Growth and CAIO are described
   in the [Unreleased changelog](CHANGELOG.md#unreleased).
 - Native Claude Code execution with local projects, dependencies, artifacts, and
   recorded reviews. See the [project workspace guide](docs/project-workspace.md).
 - Optional business harnesses with task policies, lifetime submission budgets,
   revision checks, and explicit extensions. See [harness loops](docs/harness-loops.md).
+- A [routing desk](docs/routing-desk.md): an assistant routes a request from a knowledge
+  base compiled from the installed manuals, a local helper checks the decision
+  against the roster, and a small local memory records how routes ended.
+- A read-only [evidence freshness report](docs/project-workspace.md#evidence-freshness-and-recertification):
+  accepted work made stale by a later accepted version, project files that drifted
+  from their accepted hashes, and recertification waves, from declared dependencies.
 - A website directory, brief preparation, and read-only project snapshots, plus
   optional focused [Mission Studio recipes](docs/mission-studio.md).
 - A [Growth playbook](docs/growth-playbook.md), [optional toolkit](docs/growth-toolkit.md),
@@ -42,7 +48,7 @@ Each milestone must earn the next through the evidence below.
 | Milestone | Status | Founder-visible benefit | Required proof |
 |---|---|---|---|
 | A. First delivery | NEXT | A useful result with visible handoffs | Repeated pilots against baselines |
-| B. Shared decisions | PLANNED AFTER A | Change direction without rebuilding everything | Traced changes across departments |
+| B. Shared decisions | FIRST SLICE IN SOURCE, REST AFTER A | Change direction without rebuilding everything | Traced changes across departments |
 | C. Earned staffing | PLANNED AFTER A/B | Teams suited to the actual work | Held-out comparisons under equal budgets |
 | D. Company forks | EXPLORATION, DEPENDS ON A–C | Compare alternatives before committing | Isolated, reproducible scenarios |
 
@@ -72,6 +78,12 @@ generalizing beyond software.
 
 ## B. One decision, every affected team
 
+**In the development source:** `company project impact` already derives stale,
+drifted, and conditional work from declared task dependencies and artifact
+hashes, orders recertification in waves, and answers what-if questions before a
+change. It sees a decision only when that decision is a task with a file, and
+it has not been measured in a pilot.
+
 **Planned after A:** explicitly link business assumptions and decisions to tasks,
 artifacts, and their consumers. A changed decision would compute impact from
 those links, flag superseded evidence, propose only affected rework, and route
@@ -88,6 +100,13 @@ review incomplete links, and measure human arbitration. Missing links must remai
 visible uncertainty; the company cannot assume it sees every consequence.
 
 ## C. Teams that earn their place
+
+**In the development source:** the routing desk records whether a routed request
+was accepted or rerouted, and treats a route as established after three accepted
+uses and no reroute. That is local evidence for one folder, not a held-out
+comparison. A first held-out measurement of routing decisions is in the
+[routing desk guide](docs/routing-desk.md). How often routed work is accepted in
+practice has not been measured.
 
 **Planned after A/B:** propose staffing and business harness updates from the
 goal, project phase, risk, and previous failures. Stage changes separately from

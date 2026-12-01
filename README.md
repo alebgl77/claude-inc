@@ -35,6 +35,7 @@ operating instructions, and a local task-and-decision record.
 [Growth playbook](docs/growth-playbook.md) ·
 [Growth toolkit](docs/growth-toolkit.md) ·
 [CAIO operating model](docs/caio-operating-model.md) ·
+[Routing desk](docs/routing-desk.md) ·
 [Architecture and alternatives](docs/architecture.md) ·
 [Visual asset guide](docs/visual-assets.md) ·
 [Roadmap](ROADMAP.md)
@@ -49,15 +50,29 @@ checked out at `v1.5.1`; its eight-department roster differs from this guide.
 
 ```text
 /plugin marketplace add alebgl77/claude-inc
-/plugin install claude-inc@claude-inc
-/claude-inc:company Build the first version of my appointment-booking business for tutors
+/plugin install orgware@claude-inc
+/orgware:company Build the first version of my appointment-booking business for tutors
 ```
 
 The CEO clarifies material unknowns and uses the packaged helper to initialize
 or resume project state when available. It selects the departments your project
 needs; all nine remain available for new projects.
-Plugin commands use the `claude-inc:` namespace. Directly installed commands
-use `/company` instead.
+Plugin commands use the `orgware:` namespace. Directly installed commands
+use `/company` instead. The plugin is named for the organizational layer a
+technology needs beside its hardware and software; the marketplace and the
+repository keep the name `claude-inc`.
+
+**Already installed as `claude-inc@claude-inc`?** The plugin identifier changed
+because Claude Code 2.1.287 and later reserve plugin names that start with
+`claude-`. The marketplace declares the rename, so Claude Code moves your
+settings to the new identifier when the marketplace refreshes. Run these once:
+
+```text
+/plugin marketplace update claude-inc
+/plugin install orgware@claude-inc
+```
+
+Commands, agents, and skills move from `claude-inc:` to `orgware:`.
 
 **CLI and local files**: install the company, including the `company` command:
 
@@ -134,9 +149,19 @@ Review the evidence.
 ```bash
 company project status
 company project status --format json
+company project impact                 # accepted work made stale by a later change
 company project start                  # resume from the same folder
 company project prompt                 # inspect or copy the resume instructions
 ```
+
+When a decision changes after other teams have built on it, `company project
+impact` lists the accepted work that consumed the old version, the downstream
+work that stays valid if recertified files are byte-identical, and the project
+files that no longer match their accepted hashes. `--what-if TASK` sizes a
+change before anyone makes it. The report is computed locally from declared
+dependencies and recorded hashes, with no model call. It does not judge content
+or see undeclared reuse. See
+[evidence freshness](docs/project-workspace.md#evidence-freshness-and-recertification).
 
 The [workspace guide](docs/project-workspace.md) covers task commands, blocked
 work, review, privacy, and using a different assistant. The structured project
@@ -197,6 +222,7 @@ graph TD
     CEO --> SAL["Sales / 6 skills"]
     CEO --> GRO["Growth / 6 skills"]
     CEO -.-> COS["chief-of-staff"]
+    CEO -.-> DESK["routing desk"]
     FIN -.-> TOK["token-accountant"]
     CTO -.-> TECH["cto-advisor / skill-vetting / appsec-review / agent-evaluation"]
     CAIO -.-> AI["ai-workflow-architect / agent-reliability / ai-data-steward / ai-adoption-lead"]
@@ -216,8 +242,8 @@ Onboarding chooses preferred departments and skills; it does not remove the
 rest of the company or create project tasks:
 
 ```text
-/claude-inc:onboard          # plugin, project profile
-/claude-inc:onboard --global # plugin, global profile
+/orgware:onboard          # plugin, project profile
+/orgware:onboard --global # plugin, global profile
 company onboard             # CLI onboarding
 company team                # inspect active routing preferences
 ```
@@ -229,8 +255,8 @@ scope, departments, and skills from the profile validator, never its free-form
 body or research status. An invalid project profile blocks global fallback.
 Stored preferences do not authorize network access.
 Both commands never read profile files directly.
-The plugin form of the CEO command is `/claude-inc:company`; its onboarding and
-standup commands are `/claude-inc:onboard` and `/claude-inc:standup`.
+The plugin form of the CEO command is `/orgware:company`; its onboarding and
+standup commands are `/orgware:onboard` and `/orgware:standup`.
 
 Profiles remain separate from `.claude/company/project.json`; project commands
 leave `company-team.md` untouched. Saving profiles uses the existing strict
@@ -291,6 +317,31 @@ Its Scrapling helper extracts from saved local HTML offline and requires an
 optional Scrapling dependency with Python 3.10+; core project and mission commands
 remain Python 3.9+. Firecrawl, PostHog, GrowthBook, and Langfuse are evaluated
 options, not installed or connected services. No tool bundle is installed implicitly.
+
+## Ask the routing desk who should handle it
+
+When the owner of a request is not obvious, ask before staffing it:
+
+```bash
+company route "Our trial page converts at 1.8% and the new pricing needs a legal check"
+company route check < decision.json
+company marketing --skills cro,copywriting "Audit the trial page and rewrite what the audit flags"
+company route record --decision-file decision.json --outcome accepted
+```
+
+An assistant decides, from a knowledge base compiled at each call from the
+installed manuals and charters: a shortlist of matching manuals, the complete
+index of all 64, each department's own playbooks, and how earlier routes in
+this folder ended. The helper never calls a model. It checks the decision
+against the roster and rejects an unknown department, a manual from the wrong
+team, or a route that does not match the packet it was decided from. In Claude
+Code the same desk is the `router` agent, which reads its packet outside the
+CEO's context and returns only the decision.
+
+`--skills` loads only the manuals a route selected instead of all six. A route
+is a staffing proposal, not authority. The [routing desk guide](docs/routing-desk.md)
+reports a first measurement on 144 held-out requests and explains how to rerun
+it on your assistant.
 
 ## Meet the company
 
@@ -444,14 +495,16 @@ The company combines native host roles with a small local state helper:
 
 | On the org chart | In this repo | Mechanism |
 |---|---|---|
-| **CEO** | `commands/company.md`; `/claude-inc:company` in the plugin, `/company` in direct installs | Business direction, priorities, arbitration, and serialized state updates |
+| **CEO** | `commands/company.md`; `/orgware:company` in the plugin, `/company` in direct installs | Business direction, priorities, arbitration, and serialized state updates |
 | **CTO** | `agents/cto.md`; `company cto` | Peer executive: technical direction, architecture, infrastructure, security, skills, and code |
 | **CAIO** | `agents/caio.md`; `company caio` | Peer executive: AI process effectiveness, handoffs, context quality, and adoption |
 | **9 departments** | Nine department charters in `agents/` | Native host agents; independent assignments may run in parallel |
 | **54 department manuals** | `skills/*/SKILL.md` | Six per department; VPs apply the relevant capabilities per task |
 | **10 staff skills** | Two coordination/usage manuals, four CTO manuals, and four CAIO manuals | Skill packaging; this grouping does not define executive authority |
 | **Project workspace** | `.claude/company/project.json` | Validated tasks, dependencies, artifact hashes, reviews, and decisions |
+| **Routing desk** | `agents/router.md`; `company route` | An assistant routes from a knowledge base compiled from the installed manuals; the helper checks the decision against the roster |
 | **Optional harness** | Local schema-2 task policies and loop guidance | Required review gates, lifetime submission caps, and explicit extensions |
+| **Evidence freshness** | `company project impact` | Stale, drifted, and conditional work from recorded hashes and declared dependencies, in recertification waves |
 
 ```
 you → project brief → CEO → department assignments → files + review → project state + Board Memo
@@ -474,6 +527,7 @@ company roster                                   # meet the team
 company team                                     # show active routing preferences
 company onboard --print                          # inspect the onboarding prompt
 company brief "launch my product"                # CEO mode
+company route "who should handle this?"          # routing desk: a checked staffing decision
 company finance "reconcile bank.csv vs ledger.csv"
 company design "critique screenshot.png" --print | gemini   # any engine
 CLAUDE_INC_ENGINE=codex company dev "add tests"              # or set an engine
@@ -522,7 +576,7 @@ business decision to reach every affected department, with useful results the
 founder can inspect. Four horizons set the order:
 
 - **Next:** [prove a real company delivery](ROADMAP.md#a-the-first-real-company-delivery) through repeated local pilots and human review.
-- **After that:** [connect decisions across teams](ROADMAP.md#b-one-decision-every-affected-team), preserving accepted history while proposing affected rework.
+- **After that:** [connect decisions across teams](ROADMAP.md#b-one-decision-every-affected-team), preserving accepted history while proposing affected rework. A first read-only slice, `company project impact`, is in the development source.
 - **Then:** [let teams earn their place](ROADMAP.md#c-teams-that-earn-their-place) through measured staffing and skill trials.
 - **Exploration:** [fork the company](ROADMAP.md#d-fork-the-company-compare-the-options) to compare isolated business scenarios before choosing a direction.
 
@@ -537,6 +591,8 @@ business, technical, and operating tradeoffs together.
 **Does `/company` use model tokens?** Yes, when the host executes work. Activating a department can create another model context. Manual-size comparisons do not predict the total usage, and Claude, Inc. does not enforce a budget.
 
 **Finance/Legal outputs?** Decision support requiring appropriate professional review. The department manuals require limitations to be stated; instructions cannot guarantee an assistant follows them.
+
+**What does the company cost when I am not using it?** About 3,200 tokens per session, as `claude plugin details` estimated it with Claude Code 2.1.322 on 2026-11-11: one line for each of the 64 manuals, 12 agents and 3 commands. CI caps the manuals' listing at 7,200 characters and each agent description at 180. Claude Code serves its own built-in skills first, inside one listing budget shared by all skills (1% of the context window). On a 1M-token window every manual keeps its description. On an 8,000-character budget none does, and Claude then sees the manuals' names only. Manual bodies load only when a skill is used.
 
 **Can I hire more employees?** Yes: [we're hiring](CONTRIBUTING.md). One PR = one new employee.
 

@@ -7,6 +7,7 @@ A PR that breaks the org fails CI.
 
 Usage: python3 scripts/validate.py
 """
+import glob
 import json
 import os
 import re
@@ -21,10 +22,14 @@ CTO_SKILLS = {"cto-advisor", "skill-vetting", "appsec-review", "agent-evaluation
 CAIO_SKILLS = {"ai-workflow-architect", "agent-reliability", "ai-data-steward", "ai-adoption-lead"}
 STAFF = {"chief-of-staff", "token-accountant"} | CTO_SKILLS | CAIO_SKILLS
 EXECUTIVES = {"cto", "caio"}
+DESKS = {"router"}  # registered agents that own no task and have no employees
 EXPECTED_EMPLOYEES = 64
 EXPECTED_DEPARTMENTS = 9
 EXPECTED_EMPLOYEES_PER_DEPARTMENT = 6
 EXPECTED_VERSION = "1.6.0-dev.0"
+PLUGIN_NAME = "orgware"
+FORMER_PLUGIN_NAMES = ("claude-inc",)  # the marketplace's renames map migrates installs made under these
+MARKETPLACE_NAME = "claude-inc"  # unchanged, so marketplaces that users already added keep working
 CANONICAL_DEPARTMENTS = {
     "developers", "designers", "marketing", "social-media", "finance",
     "small-business", "legal", "sales", "growth",
@@ -40,6 +45,21 @@ PUBLIC_ONBOARDING_FILES = [
     "onboarding/PROFILE_TEMPLATE.md", "README.md", "CHANGELOG.md", "SECURITY.md",
 ]
 REQUIRED_SECTIONS = ["When to use", "Workflow", "Output format", "Quality bar", "Example"]
+# Claude Code shows every installed skill's name and description on each turn, inside one
+# budget shared by all skills (1% of the context window), and serves its own built-in skills
+# first: https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short
+# Measured with Claude Code 2.1.322 on 2026-11-11 (`/context`, clean configuration): its 14
+# built-in skills take about 2,300 tokens, and every entry of this company keeps its
+# description once the budget reaches about 16,000 characters. A 1M-token window gives more.
+# An 8,000-character budget leaves no plugin description at all, whatever its length.
+# The cap below keeps the company's own share from growing back.
+SKILL_LISTING_BUDGET = 7200
+# Agent descriptions are resident in every session and the skill listing budget does not
+# shorten them, so each one stays a role and a single "Use for ..." cue.
+AGENT_DESCRIPTION_MAX = 180
+SKILL_DESCRIPTION_MAX = 100
+SKILL_LISTING_PREFIX = PLUGIN_NAME + ":"  # plugin skills are listed with their namespace
+SKILL_LISTING_ENTRY = 5  # "- ", ": " and the line break around each entry
 ALLOWED_SKILL_KEYS = {"name", "description", "allowed-tools", "license", "metadata", "model"}
 ALLOWED_AGENT_KEYS = {"name", "description", "tools", "model", "color"}
 
@@ -67,6 +87,18 @@ def bash_works():
 
 bash_works.cache = None
 
+CHECK_TIMEOUT = 60
+
+
+def run(command):
+    """Run a tool with a bounded wait: a hang fails the check instead of freezing CI."""
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(command, 124, "", f"timed out after {CHECK_TIMEOUT} s")
+    except OSError as exc:
+        return subprocess.CompletedProcess(command, 127, "", str(exc))
+
 
 def frontmatter(path):
     text = open(path, encoding="utf-8").read()
@@ -78,6 +110,57 @@ def frontmatter(path):
         val = re.search(rf"^{key}:\s*(.+?)\s*$", m.group(1), re.M | re.S)
         fm[key] = val.group(1).strip().strip("\"'") if val else ""
     return fm, text[m.end():]
+
+
+def plain_scalar(text):
+    return not (text[:1] in tuple("\"'[{>|*&!%@`#") or ": " in text or " #" in text)
+
+
+def listing_footprint(descriptions):
+    """Estimated characters the company adds to the per-turn skill listing."""
+    return sum(len(SKILL_LISTING_PREFIX + slug) + len(text) + SKILL_LISTING_ENTRY for slug, text in descriptions.items())
+
+
+def listing_problems(descriptions):
+    """Return the footprint and every reason the listing would crowd out other skills."""
+    problems = []
+    for slug, text in sorted(descriptions.items()):
+        if len(text) > SKILL_DESCRIPTION_MAX:
+            problems.append(f"{slug}: description is {len(text)} chars (max {SKILL_DESCRIPTION_MAX}); "
+                            "keep the capability and one 'Use for ...' cue, and put example requests under '## When to use'")
+        if not plain_scalar(text):
+            problems.append(f"{slug}: description must be a plain YAML scalar (no quotes, ': ' or ' #')")
+    total = listing_footprint(descriptions)
+    if total > SKILL_LISTING_BUDGET:
+        problems.append(f"skill listing needs {total} chars, over the {SKILL_LISTING_BUDGET}-char company budget "
+                        "(Claude Code shares one listing budget between all skills); shorten descriptions before hiring")
+    return total, problems
+
+
+def agent_listing_problems(descriptions):
+    """Return the characters the agent descriptions keep resident and every reason one is too heavy."""
+    problems = []
+    for name, text in sorted(descriptions.items()):
+        if len(text) > AGENT_DESCRIPTION_MAX:
+            problems.append(f"agent {name}: description is {len(text)} chars (max {AGENT_DESCRIPTION_MAX}); keep the role and one "
+                            "'Use for ...' cue, and quote example requests on the charter's 'Typical requests:' line")
+        if not plain_scalar(text):
+            problems.append(f"agent {name}: description must be a plain YAML scalar (no quotes, ': ' or ' #')")
+    return sum(len(text) for text in descriptions.values()), problems
+
+
+def check_listing(skills):
+    descriptions = {}
+    for slug in skills:
+        path = f"skills/{slug}/SKILL.md"
+        if os.path.exists(path):
+            line = re.search(r"^description:[ \t]*(.*)$", open(path, encoding="utf-8").read(), re.M)
+            if line:
+                descriptions[slug] = line.group(1).strip()
+    total, problems = listing_problems(descriptions)
+    for problem in problems:
+        err(problem)
+    return total
 
 
 def check_employees(skills):
@@ -97,8 +180,6 @@ def check_employees(skills):
         desc = fm.get("description", "")
         if not desc:
             err(f"{slug}: missing description")
-        elif len(desc) > 1024:
-            err(f"{slug}: description is {len(desc)} chars (max 1024)")
         elif not re.search(r"\bUse (when|for)\b|\bTrigger\b|Utilise", desc, re.I):
             warn(f"{slug}: description has no trigger phrase ('Use when ...')")
         for extra in set(fm) - ALLOWED_SKILL_KEYS:
@@ -109,6 +190,7 @@ def check_employees(skills):
 
 
 def check_departments(agents):
+    descriptions = {}
     for name in agents:
         fm, _ = frontmatter(f"agents/{name}.md")
         if fm is None:
@@ -118,10 +200,15 @@ def check_departments(agents):
             err(f"agent {name}: frontmatter name != file name")
         if not fm.get("description"):
             err(f"agent {name}: missing description")
-        elif len(fm["description"]) > 1024:
-            err(f"agent {name}: description is {len(fm['description'])} chars (max 1024)")
+        else:
+            line = re.search(r"^description:[ \t]*(.*)$", open(f"agents/{name}.md", encoding="utf-8").read(), re.M)
+            descriptions[name] = line.group(1).strip()
         for extra in set(fm) - ALLOWED_AGENT_KEYS:
             warn(f"agent {name}: non-standard frontmatter key '{extra}'")
+    total, problems = agent_listing_problems(descriptions)
+    for problem in problems:
+        err(problem)
+    return total
 
 
 def check_roster(cli, skills, agents):
@@ -135,9 +222,9 @@ def check_roster(cli, skills, agents):
         err(f"bin/company has {len(cli_depts)} departments, expected {EXPECTED_DEPARTMENTS}")
     if set(cli_depts) != CANONICAL_DEPARTMENTS:
         err("bin/company DEPTS must contain the nine canonical business departments")
-    if set(agents) != CANONICAL_DEPARTMENTS | EXECUTIVES:
-        err("agents/ must contain exactly the nine department agents and CTO/CAIO executives")
-    for label, expected in (("STAFF", STAFF), ("EXECUTIVES", EXECUTIVES), ("CTO_SKILLS", CTO_SKILLS), ("CAIO_SKILLS", CAIO_SKILLS)):
+    if set(agents) != CANONICAL_DEPARTMENTS | EXECUTIVES | DESKS:
+        err("agents/ must contain exactly the nine department agents, CTO/CAIO executives and the routing desk")
+    for label, expected in (("STAFF", STAFF), ("EXECUTIVES", EXECUTIVES), ("DESKS", DESKS), ("CTO_SKILLS", CTO_SKILLS), ("CAIO_SKILLS", CAIO_SKILLS)):
         entries = re.findall(rf"^{label}=\(([a-z0-9 -]+)\)$", cli, re.M)
         values = entries[0].split() if len(entries) == 1 else []
         if len(values) != len(expected) or set(values) != expected:
@@ -212,9 +299,18 @@ def check_docs(skills, agents):
     ]:
         if section not in manual:
             err(f"{company_path}: canonical CEO manual is missing {section!r}")
-    for dept in set(agents) - EXECUTIVES:
+    for dept in set(agents) - EXECUTIVES - DESKS:
         if f"`{dept}`" not in manual:
             err(f"{company_path} routing table is missing '{dept}'")
+    if "company route" not in manual or "`router`" not in manual:
+        err(f"{company_path} must tell the CEO how to consult the routing desk")
+    if os.path.exists("agents/router.md"):
+        desk = open("agents/router.md", encoding="utf-8").read()
+        for marker in ("route packet", "route check", "## Decision contract", "kbDigest"):
+            if marker not in desk:
+                err(f"agents/router.md is missing its {marker!r} contract marker")
+    if "company route" not in readme:
+        err("README.md does not explain the routing desk")
     for executive in EXECUTIVES:
         if f"company {executive}" not in manual:
             err(f"{company_path} is missing the {executive} advisory command")
@@ -229,6 +325,24 @@ def check_docs(skills, agents):
             warn(f"commands/{cmd}: no $ARGUMENTS placeholder")
 
 
+def plugin_name_problem(name):
+    """Why Claude Code's validator refuses or warns about a third-party plugin name, or None.
+
+    Documented rule, checked 2026-11-11 and enforced since Claude Code 2.1.287:
+    https://code.claude.com/docs/en/plugins-reference#name
+    Case is ignored and any run of separators counts as one.
+    """
+    words = [word for word in re.split(r"[^a-z0-9]+", name.lower()) if word]
+    joined = "-".join(words)
+    beside_official = any("official" in pair and {"claude", "anthropic"} & set(pair) for pair in zip(words, words[1:]))
+    if (joined.startswith(("claude-", "anthropic-", "anthropics-", "cc-plugin-")) or beside_official
+            or joined in ("claude", "anthropic", "anthropics", "claude-code", "claude-mods")):
+        return "is reserved: it passes as one of Anthropic's own"
+    if {"claude", "anthropic", "anthropics"} & set(words):
+        return "reads as one of Anthropic's own"
+    return None
+
+
 def check_packaging(cli):
     try:
         plugin = json.load(open(".claude-plugin/plugin.json"))
@@ -236,6 +350,18 @@ def check_packaging(cli):
     except (json.JSONDecodeError, OSError) as exc:
         err(f"invalid plugin manifest: {exc}")
         return
+    entries = market.get("plugins") if isinstance(market.get("plugins"), list) else []
+    if plugin.get("name") != PLUGIN_NAME or [entry.get("name") for entry in entries if isinstance(entry, dict)] != [PLUGIN_NAME]:
+        err(f"plugin.json and the marketplace entry must both name the plugin {PLUGIN_NAME!r}")
+    if market.get("name") != MARKETPLACE_NAME:
+        err(f"marketplace.json must keep the marketplace name {MARKETPLACE_NAME!r}: renaming it strands users who already added it")
+    renames = market.get("renames") if isinstance(market.get("renames"), dict) else {}
+    for former in FORMER_PLUGIN_NAMES:
+        if renames.get(former) != PLUGIN_NAME:
+            err(f"marketplace.json renames must map {former!r} to {PLUGIN_NAME!r} so existing installs migrate")
+    problem = plugin_name_problem(PLUGIN_NAME)
+    if problem:
+        err(f"plugin name {PLUGIN_NAME!r} {problem}; `claude plugin validate` refuses it")
     plugin_version = plugin.get("version")
     market_version = market.get("metadata", {}).get("version")
     if plugin_version != EXPECTED_VERSION:
@@ -259,13 +385,21 @@ def check_onboarding(cli, skills):
         return
 
     workflow = open("onboarding/ONBOARDING.md", encoding="utf-8").read()
-    template = open("onboarding/PROFILE_TEMPLATE.md", encoding="utf-8").read()
     command = open("commands/onboard.md", encoding="utf-8").read()
     installer_sh = open("install.sh", encoding="utf-8").read()
     installer_ps = open("install.ps1", encoding="utf-8").read()
     security = open("SECURITY.md", encoding="utf-8").read()
     readme = open("README.md", encoding="utf-8").read()
 
+    check_onboarding_workflow(workflow)
+    check_profile_template(skills)
+    check_onboarding_cli(cli, command, installer_sh, installer_ps, security, readme, workflow)
+    check_company_command(cli, command, installer_sh, installer_ps)
+    check_onboarding_ci()
+    check_public_files()
+
+
+def check_onboarding_workflow(workflow):
     markers = ["QUESTION 1/3", "QUESTION 2/3", "QUESTION 3/3", "PROPOSAL"]
     for marker in markers:
         if workflow.count(marker) != 1:
@@ -316,6 +450,8 @@ def check_onboarding(cli, skills):
         if text not in workflow:
             err(f"onboarding workflow missing safety or quality marker: {text!r}")
 
+
+def check_profile_template(skills):
     fm, body = frontmatter("onboarding/PROFILE_TEMPLATE.md")
     if fm is None:
         err("onboarding profile template has no frontmatter")
@@ -342,6 +478,8 @@ def check_onboarding(cli, skills):
             if not re.search(rf"^## {re.escape(section)}$", body, re.M):
                 err(f"onboarding profile template missing '{section}' section")
 
+
+def check_onboarding_cli(cli, command, installer_sh, installer_ps, security, readme, workflow):
     cli_markers = [
         "PROFILE_MAX_BYTES=32768", "CLAUDE_INC_GLOBAL_PROFILE",
         "ACTIVE TEAM PREFERENCES (VALIDATED FIELDS ONLY)",
@@ -373,6 +511,8 @@ def check_onboarding(cli, skills):
         if marker not in text:
             err(f"onboarding documentation missing marker: {marker!r}")
 
+
+def check_company_command(cli, command, installer_sh, installer_ps):
     company_command = open("commands/company.md", encoding="utf-8").read()
     if "CLAUDE.md" in company_command:
         err("commands/company.md must be autonomous and not depend on a root CLAUDE.md")
@@ -406,11 +546,15 @@ def check_onboarding(cli, skills):
         err("bin/company must validate profile skills against its canonical registry")
     if "if ! bash \"$SRC/bin/company\" onboard" not in installer_sh:
         err("install.sh must catch onboarding engine failures under set -e")
-    if 'Install the Claude Code plugin, then run: /claude-inc:onboard' not in installer_sh:
+    if 'Install the Claude Code plugin, then run: /orgware:onboard' not in installer_sh:
         err("install.sh NoBin onboarding guidance must use the plugin helper")
-    if 'Install the Claude Code plugin, then run: /claude-inc:onboard' not in installer_ps:
+    if 'Install the Claude Code plugin, then run: /orgware:onboard' not in installer_ps:
         err("install.ps1 NoBin onboarding guidance must use the plugin helper")
-    workflow_ci = open(".github/workflows/validate.yml", encoding="utf-8").read()
+
+
+def check_onboarding_ci():
+    workflow_ci = (open(".github/workflows/validate.yml", encoding="utf-8").read()
+                   + open("tests/onboarding_safety.sh", encoding="utf-8").read())
     for marker in [
         "exact-32768", "nul-under-limit", "duplicate-department",
         "reordered-frontmatter", "profile-context", "invalid-project-no-fallback",
@@ -420,6 +564,8 @@ def check_onboarding(cli, skills):
         if marker not in workflow_ci:
             err(f"onboarding CI missing adversarial case: {marker!r}")
 
+
+def check_public_files():
     for path in PUBLIC_ONBOARDING_FILES:
         if os.path.exists(path) and "\u2014" in open(path, encoding="utf-8").read():
             err(f"{path}: contains forbidden U+2014")
@@ -440,30 +586,64 @@ def check_powershell_installer():
         "(Resolve-Path 'install.ps1'), [ref]$tokens, [ref]$errors); "
         "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }"
     )
-    proc = subprocess.run(
-        [shell, "-NoProfile", "-NonInteractive", "-Command", parser],
-        capture_output=True, text=True
-    )
+    proc = run([shell, "-NoProfile", "-NonInteractive", "-Command", parser])
     if proc.returncode:
         detail = proc.stderr.strip() or proc.stdout.strip()
         err(f"{script}: PowerShell syntax error\n{detail}")
 
 
+# Bash exempts a negated command from `set -e`: a statement like `! grep -q X` can never fail
+# a CI step or a shell test, so a "must not appear" check written that way guards nothing.
+# `refuse` in tests/onboarding_safety.sh, `! cmd || fail`, or `if ...; then exit 1; fi` does.
+NEGATED_STATEMENT = re.compile(r"^\s*!\s+\S")
+USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s+(\S+)")
+PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
+CLAUDE_CODE_PIN = ".github/claude-code-version"
+
+
+def workflow_problems(path, text):
+    """Reasons a workflow or shell test would pass when it should fail, or could change under us."""
+    problems = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if NEGATED_STATEMENT.match(line) and "||" not in line and not line.rstrip().endswith("\\"):
+            problems.append(f"{path}:{number}: a negated command never fails a `set -e` script; "
+                            "use `refuse` or `if ...; then exit 1; fi`")
+        use = USES_LINE.match(line)
+        if use and not use.group(1).startswith("./") and not PINNED_ACTION.fullmatch(use.group(1)):
+            problems.append(f"{path}:{number}: {use.group(1)} must be pinned to a full commit SHA, "
+                            "with the version as a trailing comment")
+    if re.search(r"claude-code@\d", text):
+        problems.append(f"{path}: the Claude Code version belongs in {CLAUDE_CODE_PIN}, not in the workflow")
+    return problems
+
+
+def check_workflows():
+    paths = sorted(glob.glob(".github/workflows/*.yml") + glob.glob("tests/*.sh") + glob.glob("scripts/*.sh"))
+    for path in paths:
+        for problem in workflow_problems(path, open(path, encoding="utf-8").read()):
+            err(problem)
+    if not os.path.exists(CLAUDE_CODE_PIN):
+        err(f"{CLAUDE_CODE_PIN}: missing")
+    elif not re.fullmatch(r"\d+\.\d+\.\d+\s*", open(CLAUDE_CODE_PIN, encoding="utf-8").read()):
+        err(f"{CLAUDE_CODE_PIN}: must hold one version such as 2.1.322")
+    elif "claude-code-version" not in open(".github/workflows/validate.yml", encoding="utf-8").read():
+        err(f"validate.yml must read the Claude Code version from {CLAUDE_CODE_PIN}")
+
+
 def check_scripts():
-    for script in ["bin/company", "install.sh", "scripts/validate.py"]:
+    for script in ["bin/company", "install.sh", "scripts/validate.py", "scripts/check.sh", "tests/onboarding_safety.sh"]:
         if script.endswith(".py"):
-            if subprocess.run([sys.executable, "-c", f"compile(open('{script}').read(), '{script}', 'exec')"],
-                              capture_output=True).returncode:
+            if run([sys.executable, "-c", f"compile(open('{script}').read(), '{script}', 'exec')"]).returncode:
                 err(f"{script}: syntax error")
         elif bash_works():
-            proc = subprocess.run(["bash", "-n", script], capture_output=True, text=True)
+            proc = run(["bash", "-n", script])
             if proc.returncode:
                 err(f"{script}: bash syntax error\n{proc.stderr.strip()}")
         else:
             warn(f"{script}: no working bash here, syntax check skipped (CI is authoritative)")
         if b"\r\n" in open(script, "rb").read():
             err(f"{script}: CRLF line endings would break execution (see .gitattributes)")
-        mode = subprocess.run(["git", "ls-files", "-s", script], capture_output=True, text=True).stdout.split()
+        mode = run(["git", "ls-files", "-s", script]).stdout.split()
         if mode and mode[0] != "100755":
             err(f"{script}: not executable in git (fix: git update-index --chmod=+x {script})")
     check_powershell_installer()
@@ -484,23 +664,27 @@ def main():
 
     if len(skills) != EXPECTED_EMPLOYEES:
         err(f"skills/ has {len(skills)} employees, expected {EXPECTED_EMPLOYEES}")
-    if set(agents) != CANONICAL_DEPARTMENTS | EXECUTIVES:
-        err("agents/ must contain exactly 9 business departments and 2 executives")
+    if set(agents) != CANONICAL_DEPARTMENTS | EXECUTIVES | DESKS:
+        err("agents/ must contain exactly 9 business departments, 2 executives and the routing desk")
     missing_staff = STAFF - set(skills)
     if missing_staff:
         err(f"executive staff missing from skills/: {sorted(missing_staff)}")
 
     check_employees(skills)
-    check_departments(agents)
+    listing = check_listing(skills)
+    resident = check_departments(agents)
     check_roster(cli, skills, agents)
     check_docs(skills, agents)
     check_packaging(cli)
     check_onboarding(cli, skills)
     check_scripts()
+    check_workflows()
 
     staff = len(STAFF & set(skills))
-    print(f"Claude, Inc.: {len(skills)} skills across {EXPECTED_DEPARTMENTS} departments and 2 executives "
+    print(f"Claude, Inc.: {len(skills)} skills across {EXPECTED_DEPARTMENTS} departments, 2 executives and a routing desk "
           f"({len(skills) - staff} staffed + {staff} executive staff)")
+    print(f"Skill listing: {listing} of {SKILL_LISTING_BUDGET} budgeted characters; "
+          f"agent descriptions: {resident} characters (max {AGENT_DESCRIPTION_MAX} each)")
     ci = os.getenv("GITHUB_ACTIONS")
     for w in warnings:
         print(f"::warning::{w}" if ci else f"  warning: {w}")

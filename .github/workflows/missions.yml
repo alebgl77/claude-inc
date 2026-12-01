@@ -2,10 +2,17 @@ name: company-workspace
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new commit on a pull request replaces the run it supersedes. Nothing cancels a run on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   mission-studio:
@@ -15,14 +22,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 'lts/*'
           package-manager-cache: false
@@ -32,6 +40,12 @@ jobs:
 
       - name: Harness policy and bounded loop tests
         run: python -m unittest discover -s tests -p test_harness.py
+
+      - name: Evidence freshness and recertification tests
+        run: python -m unittest discover -s tests -p test_impact.py
+
+      - name: Routing desk knowledge base, decision and memory tests
+        run: python -m unittest discover -s tests -p test_route.py
 
       - name: CTO routing and canonical registry tests
         run: python -m unittest discover -s tests -p test_cto.py
@@ -51,11 +65,41 @@ jobs:
       - name: Studio tests
         run: node --test tests/test_studio.js
 
+      - name: Skill listing budget tests
+        run: python -m unittest discover -s tests -p test_listing.py
+
+      - name: CI assertion guard tests
+        run: python -m unittest discover -s tests -p test_ci_guard.py
+
+      - name: Validator gate tests
+        run: python -m unittest discover -s tests -p test_validate_gate.py
+
+      - name: Published evaluation figures reproduce
+        run: python -m unittest discover -s tests -p test_evaluation.py
+
       - name: Company dataset is current
         run: python scripts/build_company.py --check
 
       - name: Studio dataset is current
         run: python scripts/build_studio.py --check
+
+      - name: Repository validation
+        run: python scripts/validate.py
+
+  helpers-python-39:
+    name: Helper tests (Python 3.9)
+    # actions/setup-python has no Python 3.9 build for Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.9'
+
+      - name: Every Python test on the oldest supported Python
+        run: python -m unittest discover -s tests -p "test_*.py"
 
       - name: Repository validation
         run: python scripts/validate.py

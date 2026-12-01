@@ -9,6 +9,31 @@ release remains v1.5.1 (eight departments and 54 manuals); the additions below
 are available from `main` and have not been tagged as a release.
 
 ### Added
+- A routing desk. `company route "<request>"` asks an assistant who should handle
+  a request, from a knowledge base compiled at each call from the installed
+  manuals, charters and CEO manual: a lexical shortlist, the complete index of all
+  64 manuals, department playbooks, boundaries and local routing memory. The
+  helper never calls a model. `company route check` accepts a decision only if its
+  departments, manuals, mode and knowledge base digest fit the roster and the
+  contract, and returns the staffing. The `router` agent runs the same procedure in
+  Claude Code. `company route record` keeps accepted and rerouted counts per
+  request class in `.claude/company-routing.json`, with no request text, and
+  `company route eval` self-checks the shortlist, exports labelled requests, and
+  scores recorded decisions with exact binomial intervals.
+- `--skills a,b` on a department prompt loads only the manuals a route selected.
+- A held-out routing test set, `tests/routing-heldout.jsonl`: 144 requests that no
+  manual quotes (one English and one French paraphrase per manual, ten requests
+  with two owners, six that nobody owns). `company route eval --score FILE
+  --labels FILE` scores recorded decisions against caller-supplied labels and
+  reports each group, requests that expect no assignment, the modes chosen and
+  the manuals per route. First measurement, one run per request with Claude
+  Code's smallest model tier on 2026-11-11: `route check` accepted 141 of 144
+  first replies and 144 after one correction round, and every accepted decision
+  contained the expected manual, in English and in French.
+- An executive office (`ceo`, `cto`, `caio`) can own a routing assignment made
+  only of its own staff manuals, and `company route check` returns the matching
+  `company brief`, `company cto` or `company caio` command. Before this, a request
+  that only a staff manual covers had no valid owner.
 - A Growth department with six manuals for strategy, account intelligence,
   engineering, experiments, lifecycle growth, and revenue operations; `company
   growth` prepares a focused department brief and `b2b-growth` provides a mission recipe.
@@ -18,9 +43,61 @@ are available from `main` and have not been tagged as a release.
   SaaS, services, and ecommerce. Optional Scrapling extraction uses saved HTML
   offline and requires Python 3.10+ independently of the core Python 3.9+ helper.
 
+- `company project impact`, a read-only evidence freshness report computed from
+  declared dependencies, recorded artifact hashes and the event history. It names
+  accepted work that consumed a version a later accepted task replaced (`stale`),
+  accepted files that no longer match the project (`drifted`), their `at-risk`
+  consumers, and `conditional` downstream work that stays valid when recertified
+  files are byte-identical. It orders recertification in waves and offers a
+  `--what-if TASK` view, JSON output and a `--check` exit status. There is no
+  schema change, and resume prompts carry the computed result instead of asking
+  the assistant to compare hashes by hand.
+- `scripts/check.sh` runs what CI runs locally; `CONTRIBUTING.md` explains it.
+- `tests/test_validate_gate.py` breaks one rule at a time in a copy of the repository and requires
+  `scripts/validate.py` to exit 1 with the message that names it (16 cases). `check_onboarding`,
+  the validator's most complex function, is now an orchestrator over six functions; its output on
+  191 single-marker mutations is identical before and after.
+- `tests/evaluation` holds the harness, the analysis, the held-out request generator and the raw
+  results behind the published routing and triggering figures, and `tests/test_evaluation.py`
+  reproduces those figures from them. The measured model's identifier is not stored.
+- `.editorconfig` and a pull request template.
+- Actions are pinned to full commit SHAs, `setup-python` is on one version in every
+  workflow, jobs have timeouts, and `.github/dependabot.yml` keeps the actions and the
+  optional Growth parser requirement current.
+- The Claude Code version CI validates with moved to `.github/claude-code-version`. A weekly
+  `claude-code-canary` job validates the plugin with the stable release and warns
+  when the pin is behind, since a pin that nothing renews went stale once already.
+- The compliance and company-workspace workflows run on pushes to `main`, on pull
+  requests and on demand, and a new commit on a pull request cancels the run it
+  supersedes. Before, company-workspace ran twice for every commit of a pull
+  request (a push and a pull_request run: 30 and 10 of its last 40 runs), and
+  compliance ignored pushes to any branch but `main` and a `series-a` branch that
+  does not exist. A branch without a pull request now needs a manual run (Actions,
+  Run workflow) or a draft pull request to get CI.
+- The Pages workflow runs the complete Python and JavaScript test suites and the repository validation
+  before it builds the site; it ran a subset before. `actions/checkout` moves to v7 and `actions/upload-pages-artifact` to v5 (Node 24; the
+  v4 upload step still ran a Node 20 action) and the
+  Claude Code pin to 2.1.330 (the stable release the weekly job validated), installed with an explicit
+  `--allow-scripts` for its postinstall step. The validator's own subprocess calls have timeouts.
+- shellcheck at warning level on `bin/company`, `install.sh` and the shell tests
+  (comment-only directives; no control flow changed). `__pycache__` and `*.pyc` are ignored.
+
 ### Changed
+- Renamed the Claude Code plugin from `claude-inc` to `orgware`. Claude Code 2.1.287
+  and later refuse a third-party plugin name that starts with `claude-` in `claude
+  plugin validate`, `claude plugin tag` and the plugin directory, although such a
+  plugin still installs and loads. The marketplace keeps the name `claude-inc` and
+  declares the rename, so an existing install migrates when the marketplace
+  refreshes: run `/plugin marketplace update claude-inc`, then `/plugin install
+  orgware@claude-inc` once. Plugin commands, agents and skills move from the
+  `claude-inc:` namespace to `orgware:`. The product name, the repository, the
+  installers and the `company` CLI are unchanged.
+- CI validates the plugin and marketplace manifests with Claude Code 2.1.322
+  instead of 2.1.252, and `scripts/validate.py` applies the same naming rule on
+  every platform.
 - The current company has nine departments, 54 department manuals, and ten staff
-  manuals: 64 capabilities, with eleven registered agents including CTO and CAIO.
+  manuals: 64 capabilities, with twelve registered agents: nine departments, CTO,
+  CAIO and the routing desk.
 - CEO routing distinguishes Growth from Marketing and Sales, and uses CAIO advice
   for material process needs. VPs retain delivery; CTO retains technical/security
   acceptance; CEO remains the sole project-state writer.
@@ -28,10 +105,34 @@ are available from `main` and have not been tagged as a release.
   roster and frozen policies and remain resumable without implicit migration.
   Growth task ownership requires a new nine-department workspace; CAIO is advisory
   and is not a task department or reviewer enum.
+- Rewrote the 64 skill descriptions as one-line capability statements: 5,144
+  characters instead of 26,625. Claude Code lists every installed skill inside
+  one budget shared by all skills (1% of the context window) and serves its own
+  built-in skills first. Measured with Claude Code 2.1.322 on a 1M-token window:
+  13 of the company's 67 listed entries had lost their description and the
+  listing took about 9,900 tokens; every entry now keeps its description in
+  about 4,700. On an 8,000-character budget the built-in skills leave no room
+  for any plugin description, before or after this change. The example
+  requests moved to a `Typical requests` line under each manual's `When to
+  use`. `scripts/validate.py` now fails when the company's listing exceeds
+  7,200 characters, a description exceeds 100, or a description is not a plain
+  YAML scalar.
+- Rewrote the 12 agent descriptions as a role and one `Use for ...` cue: 1,866
+  characters instead of 5,839, capped at 180 each by `scripts/validate.py`.
+  Agent descriptions are resident in every session. With the two rewrites,
+  `claude plugin details` estimates the plugin's always-on cost at about 3,200
+  tokens instead of 11,800 (Claude Code 2.1.322, 2026-11-11). The example
+  requests the descriptions quoted moved to a `Typical requests` line in each
+  charter, where the routing desk's `eval` reads them. Measured on 64 held-out
+  English requests with the smallest model tier, tools limited to skills and
+  agents, first two turns: a plain request reached the right manual or its
+  department in 13 runs with the original descriptions, 18 after the skill
+  rewrite and 25 after both. One run per request, so only the first-to-last
+  difference stands out (exact sign test p = 0.023, unadjusted). With names
+  only, 7 of 53. Department agents were called at most once in any version.
 - Refreshed the company illustration and social preview for the nine-department
   roster and peer CEO, CTO, and CAIO executives; aligned the standup and current
   documentation with the department roster and supported reviewers.
-
 ### Fixed
 - Distinguished the development source from the published roster in package
   versions, installation guidance and the public company page.
@@ -39,6 +140,19 @@ are available from `main` and have not been tagged as a release.
   repository bootstrap downloads; third-party skill research remains separate.
 - Included the homepage hero and social preview assets in the static Pages
   artifact; social metadata uses the PNG preview for sharing.
+- CI: 18 of the 19 `! grep -q` assertions in the compliance workflow could not fail
+  their step, because bash exempts a negated command from `set -e`. They guarded the
+  onboarding profile cases (a path or profile text leaking into a prompt, an error
+  naming a path). A copy of `bin/company` that leaked the injected path passed the
+  231-line step with exit 0. The cases now live in `tests/onboarding_safety.sh`, which
+  refuses through a helper that does fail, runs against a throwaway directory so it
+  can be rerun, and proves its own power: `--prove` runs the cases on a copy whose
+  prompt leaks and requires them to fail. `scripts/validate.py` rejects a bare
+  negated statement in a workflow or shell test, and a third-party action that is not
+  pinned to a full commit SHA.
+- The Python tests `test_impact` and `test_route` failed under Python 3.9 (13 errors:
+  `Path.write_text(newline=)` needs 3.10), although the helpers run there. A Python
+  3.9 job now runs every Python test on each change.
 
 ## [1.5.1] - 2026-09-08
 

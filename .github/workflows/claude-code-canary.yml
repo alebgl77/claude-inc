@@ -1,0 +1,49 @@
+name: claude-code-canary
+
+# CI validates the plugin with the Claude Code version pinned in .github/claude-code-version,
+# so a release cannot change a result between two runs. Once a week this job installs the
+# version Claude Code publishes as stable and validates the plugin with it. A failure means
+# the next pin bump would break validation; a warning means the pin is behind a version that
+# still accepts the plugin. Bump the pin by editing that one file in a pull request.
+
+on:
+  schedule:
+    - cron: '41 6 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/claude-code-canary.yml'
+      - '.github/claude-code-version'
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    name: Claude Code stable accepts the plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Validate with the stable Claude Code
+        shell: bash
+        run: |
+          pinned="$(tr -d '[:space:]' < .github/claude-code-version)"
+          stable="$(npm view @anthropic-ai/claude-code dist-tags.stable)"
+          if [ -z "$stable" ]; then
+            echo "::error::npm returned no stable Claude Code version"; exit 1
+          fi
+          npm install --global --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@$stable"
+          claude --version
+          claude plugin validate --strict .claude-plugin/plugin.json
+          claude plugin validate --strict .
+          {
+            echo "| | Claude Code |"
+            echo "|---|---|"
+            echo "| pinned in CI | $pinned |"
+            echo "| stable | $stable |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$pinned" != "$stable" ]; then
+            echo "::warning title=Claude Code pin is behind::CI validates with $pinned; stable is $stable and accepts this plugin. Edit .github/claude-code-version."
+          fi

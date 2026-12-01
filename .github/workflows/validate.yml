@@ -2,12 +2,17 @@ name: compliance
 
 on:
   push:
-    branches: [main, series-a]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new commit on a pull request replaces the run it supersedes. Nothing cancels a run on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   org-chart:

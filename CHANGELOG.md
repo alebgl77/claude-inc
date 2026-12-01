@@ -59,6 +59,13 @@ are available from `main` and have not been tagged as a release.
 - The Claude Code version CI validates with moved to `.github/claude-code-version`. A weekly
   `claude-code-canary` job validates the plugin with the stable release and warns
   when the pin is behind, since a pin that nothing renews went stale once already.
+- The compliance and company-workspace workflows run on pushes to `main`, on pull
+  requests and on demand, and a new commit on a pull request cancels the run it
+  supersedes. Before, company-workspace ran twice for every commit of a pull
+  request (a push and a pull_request run: 30 and 10 of its last 40 runs), and
+  compliance ignored pushes to any branch but `main` and a `series-a` branch that
+  does not exist. A branch without a pull request now needs a manual run (Actions,
+  Run workflow) or a draft pull request to get CI.
 - shellcheck at warning level on `bin/company`, `install.sh` and the shell tests
   (comment-only directives; no control flow changed). `__pycache__` and `*.pyc` are ignored.
 

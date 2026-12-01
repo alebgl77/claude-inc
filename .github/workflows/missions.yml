@@ -75,7 +75,8 @@ jobs:
 
   helpers-python-39:
     name: Helper tests (Python 3.9)
-    runs-on: ubuntu-latest
+    # actions/setup-python has no Python 3.9 build for Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

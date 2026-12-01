@@ -101,7 +101,7 @@ exit 37
     def test_powershell_7_ordinary_native_call_preserves_literal_arguments(self):
         shell = shutil.which("pwsh.exe")
         self.assertIsNotNone(shell, "PowerShell 7 is required for the caller regression")
-        major = subprocess.check_output([shell, "-NoLogo", "-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"])
+        major = subprocess.check_output([shell, "-NoLogo", "-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], timeout=60)
         self.assertGreaterEqual(int(major.strip()), 7)
         arguments = self.literal_arguments()
         request = self.sandbox / "arguments.json"

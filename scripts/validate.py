@@ -87,6 +87,18 @@ def bash_works():
 
 bash_works.cache = None
 
+CHECK_TIMEOUT = 60
+
+
+def run(command):
+    """Run a tool with a bounded wait: a hang fails the check instead of freezing CI."""
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(command, 124, "", f"timed out after {CHECK_TIMEOUT} s")
+    except OSError as exc:
+        return subprocess.CompletedProcess(command, 127, "", str(exc))
+
 
 def frontmatter(path):
     text = open(path, encoding="utf-8").read()
@@ -373,13 +385,21 @@ def check_onboarding(cli, skills):
         return
 
     workflow = open("onboarding/ONBOARDING.md", encoding="utf-8").read()
-    template = open("onboarding/PROFILE_TEMPLATE.md", encoding="utf-8").read()
     command = open("commands/onboard.md", encoding="utf-8").read()
     installer_sh = open("install.sh", encoding="utf-8").read()
     installer_ps = open("install.ps1", encoding="utf-8").read()
     security = open("SECURITY.md", encoding="utf-8").read()
     readme = open("README.md", encoding="utf-8").read()
 
+    check_onboarding_workflow(workflow)
+    check_profile_template(skills)
+    check_onboarding_cli(cli, command, installer_sh, installer_ps, security, readme, workflow)
+    check_company_command(cli, command, installer_sh, installer_ps)
+    check_onboarding_ci()
+    check_public_files()
+
+
+def check_onboarding_workflow(workflow):
     markers = ["QUESTION 1/3", "QUESTION 2/3", "QUESTION 3/3", "PROPOSAL"]
     for marker in markers:
         if workflow.count(marker) != 1:
@@ -430,6 +450,8 @@ def check_onboarding(cli, skills):
         if text not in workflow:
             err(f"onboarding workflow missing safety or quality marker: {text!r}")
 
+
+def check_profile_template(skills):
     fm, body = frontmatter("onboarding/PROFILE_TEMPLATE.md")
     if fm is None:
         err("onboarding profile template has no frontmatter")
@@ -456,6 +478,8 @@ def check_onboarding(cli, skills):
             if not re.search(rf"^## {re.escape(section)}$", body, re.M):
                 err(f"onboarding profile template missing '{section}' section")
 
+
+def check_onboarding_cli(cli, command, installer_sh, installer_ps, security, readme, workflow):
     cli_markers = [
         "PROFILE_MAX_BYTES=32768", "CLAUDE_INC_GLOBAL_PROFILE",
         "ACTIVE TEAM PREFERENCES (VALIDATED FIELDS ONLY)",
@@ -487,6 +511,8 @@ def check_onboarding(cli, skills):
         if marker not in text:
             err(f"onboarding documentation missing marker: {marker!r}")
 
+
+def check_company_command(cli, command, installer_sh, installer_ps):
     company_command = open("commands/company.md", encoding="utf-8").read()
     if "CLAUDE.md" in company_command:
         err("commands/company.md must be autonomous and not depend on a root CLAUDE.md")
@@ -524,6 +550,9 @@ def check_onboarding(cli, skills):
         err("install.sh NoBin onboarding guidance must use the plugin helper")
     if 'Install the Claude Code plugin, then run: /orgware:onboard' not in installer_ps:
         err("install.ps1 NoBin onboarding guidance must use the plugin helper")
+
+
+def check_onboarding_ci():
     workflow_ci = (open(".github/workflows/validate.yml", encoding="utf-8").read()
                    + open("tests/onboarding_safety.sh", encoding="utf-8").read())
     for marker in [
@@ -535,6 +564,8 @@ def check_onboarding(cli, skills):
         if marker not in workflow_ci:
             err(f"onboarding CI missing adversarial case: {marker!r}")
 
+
+def check_public_files():
     for path in PUBLIC_ONBOARDING_FILES:
         if os.path.exists(path) and "\u2014" in open(path, encoding="utf-8").read():
             err(f"{path}: contains forbidden U+2014")
@@ -555,10 +586,7 @@ def check_powershell_installer():
         "(Resolve-Path 'install.ps1'), [ref]$tokens, [ref]$errors); "
         "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }"
     )
-    proc = subprocess.run(
-        [shell, "-NoProfile", "-NonInteractive", "-Command", parser],
-        capture_output=True, text=True
-    )
+    proc = run([shell, "-NoProfile", "-NonInteractive", "-Command", parser])
     if proc.returncode:
         detail = proc.stderr.strip() or proc.stdout.strip()
         err(f"{script}: PowerShell syntax error\n{detail}")
@@ -605,18 +633,17 @@ def check_workflows():
 def check_scripts():
     for script in ["bin/company", "install.sh", "scripts/validate.py", "scripts/check.sh", "tests/onboarding_safety.sh"]:
         if script.endswith(".py"):
-            if subprocess.run([sys.executable, "-c", f"compile(open('{script}').read(), '{script}', 'exec')"],
-                              capture_output=True).returncode:
+            if run([sys.executable, "-c", f"compile(open('{script}').read(), '{script}', 'exec')"]).returncode:
                 err(f"{script}: syntax error")
         elif bash_works():
-            proc = subprocess.run(["bash", "-n", script], capture_output=True, text=True)
+            proc = run(["bash", "-n", script])
             if proc.returncode:
                 err(f"{script}: bash syntax error\n{proc.stderr.strip()}")
         else:
             warn(f"{script}: no working bash here, syntax check skipped (CI is authoritative)")
         if b"\r\n" in open(script, "rb").read():
             err(f"{script}: CRLF line endings would break execution (see .gitattributes)")
-        mode = subprocess.run(["git", "ls-files", "-s", script], capture_output=True, text=True).stdout.split()
+        mode = run(["git", "ls-files", "-s", script]).stdout.split()
         if mode and mode[0] != "100755":
             err(f"{script}: not executable in git (fix: git update-index --chmod=+x {script})")
     check_powershell_installer()

@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate with the stable Claude Code
         shell: bash
@@ -34,7 +34,7 @@ jobs:
           if [ -z "$stable" ]; then
             echo "::error::npm returned no stable Claude Code version"; exit 1
           fi
-          npm install --global "@anthropic-ai/claude-code@$stable"
+          npm install --global --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@$stable"
           claude --version
           claude plugin validate --strict .claude-plugin/plugin.json
           claude plugin validate --strict .

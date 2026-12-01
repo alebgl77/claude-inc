@@ -53,6 +53,14 @@ are available from `main` and have not been tagged as a release.
   schema change, and resume prompts carry the computed result instead of asking
   the assistant to compare hashes by hand.
 - `scripts/check.sh` runs what CI runs locally; `CONTRIBUTING.md` explains it.
+- `tests/test_validate_gate.py` breaks one rule at a time in a copy of the repository and requires
+  `scripts/validate.py` to exit 1 with the message that names it (16 cases). `check_onboarding`,
+  the validator's most complex function, is now an orchestrator over six functions; its output on
+  191 single-marker mutations is identical before and after.
+- `tests/evaluation` holds the harness, the analysis, the held-out request generator and the raw
+  results behind the published routing and triggering figures, and `tests/test_evaluation.py`
+  reproduces those figures from them. The measured model's identifier is not stored.
+- `.editorconfig` and a pull request template.
 - Actions are pinned to full commit SHAs, `setup-python` is on one version in every
   workflow, jobs have timeouts, and `.github/dependabot.yml` keeps the actions and the
   optional Growth parser requirement current.
@@ -66,6 +74,10 @@ are available from `main` and have not been tagged as a release.
   compliance ignored pushes to any branch but `main` and a `series-a` branch that
   does not exist. A branch without a pull request now needs a manual run (Actions,
   Run workflow) or a draft pull request to get CI.
+- The Pages workflow runs the complete Python and JavaScript test suites and the repository validation
+  before it builds the site; it ran a subset before. `actions/checkout` moves to v7 (Node 24) and the
+  Claude Code pin to 2.1.330 (the stable release the weekly job validated), installed with an explicit
+  `--allow-scripts` for its postinstall step. The validator's own subprocess calls have timeouts.
 - shellcheck at warning level on `bin/company`, `install.sh` and the shell tests
   (comment-only directives; no control flow changed). `__pycache__` and `*.pyc` are ignored.
 

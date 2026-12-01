@@ -24,7 +24,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -71,6 +71,12 @@ jobs:
       - name: CI assertion guard tests
         run: python -m unittest discover -s tests -p test_ci_guard.py
 
+      - name: Validator gate tests
+        run: python -m unittest discover -s tests -p test_validate_gate.py
+
+      - name: Published evaluation figures reproduce
+        run: python -m unittest discover -s tests -p test_evaluation.py
+
       - name: Company dataset is current
         run: python scripts/build_company.py --check
 
@@ -86,7 +92,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:

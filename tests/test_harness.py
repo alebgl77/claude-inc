@@ -101,7 +101,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(len(json.loads(result.stdout)["profiles"]), 9)
         self.assertEqual(self.workspace.path.read_bytes(), before)
         with tempfile.TemporaryDirectory() as absent:
-            result = subprocess.run([sys.executable, str(HELPER), "harness", "profiles", "--format", "json"], cwd=absent, capture_output=True)
+            result = subprocess.run([sys.executable, str(HELPER), "harness", "profiles", "--format", "json"], cwd=absent, capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(list(Path(absent).iterdir()), [])
 

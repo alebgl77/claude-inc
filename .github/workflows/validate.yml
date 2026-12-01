@@ -24,13 +24,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: The plugin command passes strict validation (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          npm install --global "@anthropic-ai/claude-code@$(tr -d '[:space:]' < .github/claude-code-version)"
+          npm install --global --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@$(tr -d '[:space:]' < .github/claude-code-version)"
           claude plugin validate --strict .claude-plugin/plugin.json
           claude plugin validate --strict .
 
@@ -447,7 +447,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'

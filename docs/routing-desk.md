@@ -240,6 +240,9 @@ accepted. The most frequent problems were a staff manual with no valid owner
 (13) and a rationale over 800 bytes (6). An office can now own work made only of
 its staff manuals, and the charter states the limit.
 
+The held-out requests, the harness, the raw results and the analysis are in
+`tests/evaluation`, and `test_evaluation.py` reproduces every figure above from them.
+
 Read these numbers for what they are: one model tier, one run per request, and
 requests written for this test, each with a clear owner by construction. Real
 requests are vaguer. They say nothing about another assistant: rerun the test

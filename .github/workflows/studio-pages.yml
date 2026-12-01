@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -42,26 +42,20 @@ jobs:
           node-version: 'lts/*'
           package-manager-cache: false
 
-      - name: Project state and native launcher tests
-        run: python -m unittest discover -s tests -p test_project.py
+      - name: Every Python test
+        run: python -m unittest discover -s tests -p "test_*.py"
 
-      - name: Mission compiler tests
-        run: python -m unittest discover -s tests -p test_missions.py
-
-      - name: Company experience tests
-        run: node --test tests/test_company.js tests/test_harness.js
-
-      - name: Company visual builder tests
-        run: python -m unittest discover -s tests -p test_company_builder.py
-
-      - name: Studio tests
-        run: node --test tests/test_studio.js
+      - name: Every JavaScript test
+        run: node --test tests/test_company.js tests/test_harness.js tests/test_studio.js
 
       - name: Company dataset is current
         run: python scripts/build_company.py --check
 
       - name: Studio dataset is current
         run: python scripts/build_studio.py --check
+
+      - name: Repository validation
+        run: python scripts/validate.py
 
       - name: Stage only public company and recipe files
         shell: bash

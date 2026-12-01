@@ -54,7 +54,10 @@ charter's `## Your team` table instead; the routing desk's `eval` reads them fro
 files, `scripts/validate.py`, the shell tests and, when installed, shellcheck and actionlint.
 `--quick` skips the slower installer tests and `--strict` fails when a tool is missing.
 
-Three rules keep CI honest:
+CI runs on pushes to `main`, on pull requests and on demand (Actions, Run workflow). A branch
+without a pull request gets no automatic run, so open a draft pull request to get one.
+
+Four rules keep CI honest:
 
 - A check that something must not appear cannot be written `! grep -q X`. Bash exempts a
   negated command from `set -e`, so that line never fails. Use `refuse grep -q X` in
@@ -62,6 +65,8 @@ Three rules keep CI honest:
   `if grep -q X; then exit 1; fi` in a workflow. `scripts/validate.py` rejects the bare form.
 - Third-party actions are pinned to a full commit SHA with the version as a trailing
   comment (`uses: owner/action@<sha> # v4`). Dependabot moves both together.
+- A new rule in `scripts/validate.py` needs a failing case in `tests/test_validate_gate.py`: the gate
+  only ever runs on a repository that passes, so a rule that stops matching would go unseen.
 - The Claude Code version that CI validates the plugin with lives in
   `.github/claude-code-version`. A weekly job runs the stable release against the plugin and
   warns when the pin is behind, so bumping it is a one-line pull request.

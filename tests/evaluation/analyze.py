@@ -55,6 +55,7 @@ def routing(name, labels="tests/routing-heldout.jsonl", verbose=True):
         print(name, "no rows")
         return
     with tempfile.TemporaryDirectory(prefix="evaluation-answers.") as directory:
+        directory = str(Path(directory).resolve())  # the scorer refuses a path that goes through a symbolic link, as /var does on macOS
         answers = Path(directory) / "answers.jsonl"
         answers.write_text("".join(json.dumps({"request": row["request"], "decision": row["decision"]}, ensure_ascii=False) + "\n" for row in data), encoding="utf-8")
         scored = json.loads(subprocess.run([sys.executable, str(REPO / "skills/chief-of-staff/scripts/route.py"), "eval", "--score", str(answers), "--labels", str(REPO / labels)],

@@ -31,7 +31,7 @@ function harness({catalog=data,clipboard,search='',hash=''}={}){
   const html=fs.readFileSync(path.join(root,'studio/index.html'),'utf8'),elements=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
   const document={readyState:'complete',body:new Element('body'),createElement:tag=>new Element(tag),getElementById(id){assert.ok(elements.has(id),'Missing real HTML id: '+id);return elements.get(id);}};
   const window={document,CLAUDE_INC_COMPANY:catalog,location:{search,hash,replace(value){window.redirect=value;}},navigator:{clipboard},setTimeout(fn){fn();},URL:{createObjectURL(blob){window.blob=blob;return 'blob:test';},revokeObjectURL(url){window.revoked=url;}}};
-  const runtime={window,TextEncoder,TextDecoder,Blob};
+  const runtime={window,TextEncoder,TextDecoder,Blob,URLSearchParams};
   vm.runInNewContext(fs.readFileSync(path.join(root,'studio/harness.js'),'utf8'),runtime);
   vm.runInNewContext(source,runtime);
   const get=id=>document.getElementById(id);
@@ -345,4 +345,119 @@ test('Pages staging contains every local HTML resource and social image',()=>{
       assert.equal(Number(metadata['og:image:width']),preview.readUInt32BE(16));assert.equal(Number(metadata['og:image:height']),preview.readUInt32BE(20));
     }
   }finally{assert.equal(path.dirname(path.resolve(temporary)),path.resolve(os.tmpdir()));assert.ok(path.basename(temporary).startsWith('company-pages-test-'));fs.rmSync(temporary,{recursive:true,force:true});}
+});
+
+// A fixed case can be tried without a model, account, network or full plugin.
+test('single skill setups pin one manual in each of the three project scopes',()=>{
+  const revision='043aa337c60a5430b706b18354c220b654f39d6c';
+  assert.deepEqual(app.trialIds,['token-accountant','agent-evaluation','ai-data-steward','cto-advisor']);
+  assert.deepEqual(app.trialAgents,['claude-code','codex','gemini-cli']);
+  for(const id of app.trialIds){
+    const folder=path.join(root,'skills',id);
+    assert.deepEqual(fs.readdirSync(folder),['SKILL.md']);
+    assert.ok(fs.readFileSync(path.join(folder,'SKILL.md'),'utf8').split(/\r?\n/).includes('name: '+id));
+    for(const host of app.trialAgents){
+      const trial=app.skillTrial(id,host);
+      assert.equal(trial.install,'gh skill install alebgl77/claude-inc '+id+' --pin '+revision+' --agent '+host+' --scope project');
+      assert.equal(trial.source,'https://github.com/alebgl77/claude-inc/blob/'+revision+'/skills/'+id+'/SKILL.md');
+      assert.equal(trial.path,(host==='claude-code'?'.claude':'.agents')+'/skills/'+id+'/SKILL.md');
+      const prefix={'claude-code':'/'+id,codex:'$'+id,'gemini-cli':'Use the '+id+' skill.'};
+      assert.ok(trial.prompt.startsWith(prefix[host]+' '));
+      assert.ok(trial.template.startsWith(prefix[host]+' '));
+      const h=harness({search:trial.link.split('#')[0],hash:'#one-skill'});
+      assert.equal(h.get('trial-prompt').value,trial.prompt);
+      assert.equal(h.get('trial-template').value,trial.template);
+      assert.equal(h.get('trial-install').value,trial.install);
+      assert.equal(h.get('trial-source').attributes.href,trial.source);
+      assert.equal(h.get('trial-link').attributes.href,trial.link);
+    }
+  }
+  for(const bad of ['__proto__','constructor','../another','a --force',[],null]){
+    assert.throws(()=>app.skillTrial(bad,'codex'));
+    assert.throws(()=>app.skillTrial('cto-advisor',bad));
+    assert.throws(()=>app.checkTrial(bad,'{}'));
+  }
+  const h=harness({search:'?skill=__proto__&agent=codex%20--force'});
+  assert.equal(h.get('trial-install').value,app.skillTrial('token-accountant','claude-code').install);
+  const shared=harness({search:'?agent=codex&skill=cto-advisor&utm_source=private'});
+  const setup=app.skillTrial('cto-advisor','codex');
+  assert.equal(shared.get('trial-link').attributes.href,setup.link);
+  assert.equal(shared.get('trial-install').value,setup.install);
+});
+
+test('single skill replies enforce all facts, types, field names and limits',()=>{
+  const cases={
+    'token-accountant':{used_pct:80,alert_70:true,alert_90:false,evidence:'EXACT',spent_usd:8},
+    'agent-evaluation':{planned_runs:6,completed_runs:0,may_start:false,improvement_proven:false},
+    'ai-data-steward':{crm_days:14,billing_days:7,trial_days:null,handoff_ready:false,ask_owner:true},
+    'cto-advisor':{viable_options:0,queue_gap_usd:15,recommend_deploy:false}
+  };
+  for(const [id,expected] of Object.entries(cases)){
+    const {sample,prompt}=app.skillTrial(id,'codex');
+    assert.deepEqual(JSON.parse(sample),expected);
+    assert.ok(app.checkTrial(id,JSON.stringify(expected,null,2)).ok);
+    for(const key of Object.keys(expected)){
+      assert.ok(prompt.includes(key));
+      const wrong={...expected,[key]:typeof expected[key]==='string' ? 'ESTIMATED' : String(expected[key])};
+      const missing={...expected};
+      delete missing[key];
+      for(const value of [wrong,missing]){
+        const reply=app.checkTrial(id,JSON.stringify(value));
+        assert.equal(reply.ok,false);
+        assert.ok(reply.message.includes(key));
+      }
+    }
+    const duplicate='{"'+Object.keys(expected)[0]+'":false,'+sample.slice(1);
+    for(const raw of [null,'','null','[]',duplicate,'{}',sample+' '.repeat(4096),'{"extra":true,'+sample.slice(1),
+                      '{"__proto__":{},'+sample.slice(1),'<script>private</script>','text '+sample]){
+      const failure=app.checkTrial(id,raw);
+      assert.equal(failure.ok,false);
+      assert.doesNotMatch(failure.message,/private/);
+    }
+  }
+});
+
+test('single skill switching clears answers and ignores stale clipboard callbacks',async()=>{
+  let finish;
+  const {get}=harness({clipboard:{writeText:()=>new Promise(resolve=>{finish=resolve;})}});
+  get('trial-sample').click();
+  get('trial-check').click();
+  assert.match(get('trial-result').textContent,/All fields match/);
+  get('trial-answer').value='{"spent_usd":9}';
+  get('trial-answer').listeners.input();
+  assert.equal(get('trial-result').textContent,'');
+  get('trial-check').click();
+  assert.match(get('trial-result').textContent,/spent_usd/);
+  const pending=get('trial-copy-prompt').click();
+  get('trial-agent').value='codex';
+  get('trial-agent').listeners.change();
+  finish();
+  await pending;
+  for(const id of ['trial-result','trial-copy-status']) assert.equal(get(id).textContent,'');
+  assert.equal(get('trial-answer').value,'');
+  get('trial-sample').click();
+  get('trial-skill').value='cto-advisor';
+  get('trial-skill').listeners.change();
+  assert.equal(get('trial-answer').value,'');
+  assert.equal(get('trial-prompt').value,app.skillTrial('cto-advisor','codex').prompt);
+  const manual=harness();
+  await manual.get('trial-copy-install').click();
+  assert.ok(manual.get('trial-install').selected);
+  assert.match(manual.get('trial-install-status').textContent,/manually/);
+});
+
+test('single skill terminal example uses the web cases and fails on incorrect answers',()=>{
+  const run=(args,input='')=>spawnSync(process.execPath,['examples/one-skill.cjs',...args],{cwd:root,input,encoding:'utf8',timeout:15000});
+  const args=['agent-evaluation','gemini-cli'],trial=app.skillTrial(...args);
+  const instructions=run(args);
+  assert.equal(instructions.status,0,instructions.stderr);
+  assert.ok(instructions.stdout.includes(trial.install));
+  assert.ok(instructions.stdout.includes(trial.prompt));
+  assert.ok(instructions.stdout.includes(trial.template));
+  assert.equal(run([...args,'--sample']).stdout.trim(),trial.sample);
+  assert.equal(run([...args,'--check'],trial.sample).status,0);
+  assert.equal(run([...args,'--check'],trial.sample.replace('false','true')).status,1);
+  assert.equal(run([...args,'--check'],' '.repeat(4200)).status,1);
+  assert.equal(run(['bad','codex']).status,2);
+  assert.match(run(['--self-test']).stdout,/12 samples matched, 12 altered answers rejected/);
 });

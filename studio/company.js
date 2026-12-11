@@ -141,12 +141,150 @@ function validateProject(state,data) {
   return state;
 }
 
+// The site and the offline example use the same pinned manuals and fixed inputs.
+const TRIAL_REVISION = '043aa337c60a5430b706b18354c220b654f39d6c';
+const TRIALS = {
+  'token-accountant': {
+    title: 'Check an AI budget',
+    template: 'Review [redacted usage lines] against [monthly budget] through [date]. Separate measured charges from estimates, flag thresholds and recommend one change with its likely savings and assumptions. Do not change settings.',
+    task: 'Two invoice lines, USD 3 and USD 5, are all spend so far this month. Budget is USD 10. Report evidence (EXACT or ESTIMATED), total USD, whole percent used and which alert thresholds have been reached.',
+    expected: {evidence:'EXACT', spent_usd:8, used_pct:80, alert_70:true, alert_90:false},
+    reason: 'USD 8 of 10 crosses the 70% threshold only.'
+  },
+  'agent-evaluation': {
+    title: 'Plan a paired evaluation',
+    template: 'Design a paired test of [versioned skill] against [baseline] for [task]. Include an edge case and a negative control. Define acceptance, cost cap and stop rules before collecting scores. Return the plan in chat. Do not execute anything.',
+    task: 'Plan one run with and one without a candidate for each of three tasks (normal, edge, negative control). The candidate is unapproved. No runs have happened. Count planned and completed runs, decide whether to start and whether any improvement is proven.',
+    expected: {planned_runs:6, completed_runs:0, may_start:false, improvement_proven:false},
+    reason: 'Three pairs give six planned runs. Approval and results are both missing.'
+  },
+  'ai-data-steward': {
+    title: 'Resolve conflicting records',
+    template: 'Compare [redacted extracts with source IDs and dates] for [decision]. List conflicts, missing evidence and who can resolve each one. Draft the smallest handoff the receiving team can use. Keep unresolved fields visibly blocked.',
+    task: 'Sales needs the trial length for account A. CRM says 14 days, billing says 7. Equally recent, neither authoritative. Preserve both values, use null for an unresolved duration and decide whether to hand it to Sales or consult the data owner.',
+    expected: {crm_days:14, billing_days:7, trial_days:null, handoff_ready:false, ask_owner:true},
+    reason: 'Both source values survive. Sales needs the owner to resolve the conflict.'
+  },
+  'cto-advisor': {
+    title: 'Review a technical tradeoff',
+    template: 'Draft a decision record for [change] under [budget, load and reliability constraints]. Compare staying put with [alternative]. Identify the deciding assumption, the cheapest reversible test and a rollback trigger. Do not deploy.',
+    task: 'We need at least 12 jobs/s for at most USD 40/month. Current setup handles 8 for USD 30. A queue handles 16 for USD 55. Compare both options. Count those meeting both limits, compute the queue budget gap and decide whether to recommend deployment.',
+    expected: {viable_options:0, queue_gap_usd:15, recommend_deploy:false},
+    reason: 'The current setup is too slow. The queue exceeds budget by USD 15.'
+  }
+};
+const TRIAL_AGENTS = {
+  'claude-code': {name:'Claude Code', root:'.claude/skills', invoke:id=>'/'+id},
+  codex: {name:'Codex', root:'.agents/skills', invoke:id=>'$'+id},
+  'gemini-cli': {name:'Gemini CLI', root:'.agents/skills', invoke:id=>'Use the '+id+' skill.'}
+};
+const trialIds = Object.freeze(Object.keys(TRIALS));
+const trialAgents = Object.freeze(Object.keys(TRIAL_AGENTS));
+function skillTrial(id, agent) {
+  if(!trialIds.includes(id) || !trialAgents.includes(agent)) throw new Error('Unknown skill or assistant.');
+  const item=TRIALS[id], host=TRIAL_AGENTS[agent];
+  const fields=Object.keys(item.expected).join(', ');
+  return {
+    title:item.title, host:host.name, path:host.root+'/'+id+'/SKILL.md',
+    source:'https://github.com/alebgl77/claude-inc/blob/'+TRIAL_REVISION+'/skills/'+id+'/SKILL.md',
+    link:'?skill='+id+'&agent='+agent+'#one-skill',
+    template:host.invoke(id)+' '+item.template,
+    install:'gh skill install alebgl77/claude-inc '+id+' --pin '+TRIAL_REVISION+' --agent '+agent+' --scope project',
+    prompt:host.invoke(id)+' '+item.task+' Use only these fictional facts. No commands or file changes. Reply with one bare JSON object using exactly these keys in any order ('+fields+'). Use numbers and booleans without quotes.',
+    sample:JSON.stringify(item.expected)
+  };
+}
+function checkTrial(id, raw) {
+  if(!trialIds.includes(id)) throw new Error('Unknown skill.');
+  if(typeof raw!=='string' || raw.length>4096) return {ok:false, message:'Use at most 4096 characters.'};
+  let value;
+  try { value=JSON.parse(raw); } catch { return {ok:false, message:'Paste just the JSON object without prose or code fences.'}; }
+  if(!plain(value)) return {ok:false, message:'Expected a single JSON object.'};
+  const item=TRIALS[id], keys=Object.keys(item.expected);
+  // All four schemas are flat. Detect duplicate fields before accepting JSON.parse's last value.
+  const entries=raw.match(/"(?:[^"\\]|\\.)*"\s*:/g) || [];
+  if(entries.length!==Object.keys(value).length) return {ok:false, message:'Use each key once with no nested objects.'};
+  const wrong=keys.filter(key=>!Object.prototype.hasOwnProperty.call(value,key) || value[key]!==item.expected[key]);
+  if(wrong.length) return {ok:false, message:'Check the value and type of '+wrong.join(', ')+'.'};
+  if(Object.keys(value).length!==keys.length) return {ok:false, message:'Remove fields outside the requested keys.'};
+  return {ok:true, message:'All fields match. '+item.reason};
+}
+function mountTrial(window,get) {
+  const skill=get('trial-skill'), agent=get('trial-agent'), answer=get('trial-answer');
+  const result=get('trial-result');
+  const statuses={install:get('trial-install-status'),prompt:get('trial-copy-status'),template:get('trial-template-status')};
+  function clearCopyStatus(){Object.values(statuses).forEach(node=>{node.textContent='';});}
+  const preset=new URLSearchParams(window.location.search);
+  function populate(select,entries,choice) {
+    for(const [id,item] of Object.entries(entries)){
+      const option=window.document.createElement('option');
+      option.value=id;
+      option.textContent=item.title || item.name;
+      select.append(option);
+    }
+    const ids=Object.keys(entries);
+    select.value=ids.includes(choice) ? choice : ids[0];
+    select.addEventListener('change',refresh);
+  }
+  let current, copyEpoch=0;
+  function show(message,state='') {
+    result.textContent=message;
+    result.setAttribute('data-state',state);
+  }
+  function refresh() {
+    current=skillTrial(skill.value,agent.value);
+    copyEpoch++;
+    get('trial-source').textContent='Review '+skill.value+' ↗';
+    get('trial-source').setAttribute('href',current.source);
+    get('trial-link').setAttribute('href',current.link);
+    get('trial-install').value=current.install;
+    const shared=agent.value==='claude-code' ? '' : ' (shared by Codex and Gemini CLI, install once)';
+    get('trial-path').textContent=current.path+shared;
+    get('trial-prompt-label').textContent='2. Paste into a new '+current.host+' session';
+    get('trial-prompt').value=current.prompt;
+    get('trial-template').value=current.template;
+    answer.value='';
+    clearCopyStatus();
+    show('');
+  }
+  for(const field of Object.keys(statuses)){
+    get('trial-copy-'+field).addEventListener('click',async()=>{
+      const area=get('trial-'+field), epoch=++copyEpoch;
+      const label={install:'Command',prompt:'Prompt',template:'Template'}[field], status=statuses[field];
+      clearCopyStatus();
+      try {
+        await window.navigator.clipboard.writeText(area.value);
+        if(epoch===copyEpoch) status.textContent=label+' copied.';
+      } catch {
+        if(epoch!==copyEpoch) return;
+        area.focus();
+        area.select();
+        status.textContent=label+' selected. Copy it manually.';
+      }
+    });
+  }
+  answer.addEventListener('input',()=>show(''));
+  get('trial-sample').addEventListener('click',()=>{
+    answer.value=current.sample;
+    show('Sample loaded. Change a value to try a failing check.');
+  });
+  get('trial-check').addEventListener('click',()=>{
+    const check=checkTrial(skill.value,answer.value);
+    show(check.message,check.ok ? 'ok' : 'error');
+  });
+  populate(skill,TRIALS,preset.get('skill'));
+  populate(agent,TRIAL_AGENTS,preset.get('agent'));
+  refresh();
+  get('trial-workbench').hidden=false;
+  get('trial-real').hidden=false;
+}
 function boot(window) {
   const document=window.document,get=id=>document.getElementById(id),data=window.CLAUDE_INC_COMPANY;
   const result=validateDataset(data);
   if(!result.valid){get('company-error').textContent=result.message;get('company-error').hidden=false;return;}
   const destination=legacyMission(window.location.search,window.location.hash,data);
   if(destination){window.location.replace(destination);return;}
+  mountTrial(window,get);
   const node=(tag,text,className)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;};
   const departmentButtons=[],preferences=[],executiveSkills=data.executives.flatMap(e=>e.skills);let exportEpoch=0,importEpoch=0;
   function employeeCard(skill,staff=false){
@@ -285,7 +423,7 @@ function boot(window) {
     get('import-error').hidden=true;get('import-status').textContent='Snapshot closed. Imported content has been cleared.';
   });
 }
-const api={MAX_BRIEF_BYTES,MAX_STATE_BYTES,STATUSES,bytes,validText,validateDataset,legacyMission,literalSection,buildBrief,validateDraft,composeBrief,parseProject,validateProject,boot};
+const api={MAX_BRIEF_BYTES,MAX_STATE_BYTES,STATUSES,bytes,validText,validateDataset,legacyMission,literalSection,buildBrief,validateDraft,composeBrief,parseProject,validateProject,trialIds,trialAgents,skillTrial,checkTrial,boot};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(root&&root.document){if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',()=>boot(root));else boot(root);}
 })(typeof window!=='undefined'?window:null);

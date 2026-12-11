@@ -15,6 +15,9 @@ see the [unreleased changelog](CHANGELOG.md#unreleased).
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Contribute](https://img.shields.io/badge/contributions-welcome-orange)](CONTRIBUTING.md)
 
+**[Build a release plan in your browser](https://alebgl77.github.io/claude-inc/missions.html#mission=release)** ·
+**[Try a change across teams offline](#try-a-change-across-teams)**
+
 </div>
 
 [![Claude, Inc. company overview](studio/company-team.png)](https://alebgl77.github.io/claude-inc/)
@@ -39,6 +42,50 @@ operating instructions, and a local task-and-decision record.
 [Architecture and alternatives](docs/architecture.md) ·
 [Visual asset guide](docs/visual-assets.md) ·
 [Roadmap](ROADMAP.md)
+
+## Try a change across teams
+
+Your free trial drops from 14 days to 7. Which files need another review?
+
+**In the browser**, open the [release preset](https://alebgl77.github.io/claude-inc/missions.html#mission=release).
+Paste the brief below and choose **Download plan**. The Markdown file pairs your
+brief with a checklist for reproducing the issue, testing the fix and reviewing
+rollback steps. The browser runs no agents and needs no API key.
+
+```text
+Our scheduling app is switching new accounts from a 14-day trial to 7 days.
+The homepage still promises 14 days to everyone. Existing accounts keep 14.
+Check the new signup flow and an existing account. Record missing evidence.
+Draft release notes and rollback steps. Do not deploy, tag or push.
+```
+
+**In a terminal**, run the [offline example](examples/trial_change.py) from
+the development source with Git and Python 3.9+. After cloning, it needs no
+network access, package installation, Claude account or model.
+
+```bash
+git clone --depth 1 https://github.com/alebgl77/claude-inc.git
+cd claude-inc
+python3 examples/trial_change.py
+```
+
+On Windows use `py -3 examples/trial_change.py` for the last command.
+
+The example creates five sample files in a temporary workspace, simulates their
+acceptance, changes the trial length and runs the real `impact --check` command.
+It verifies the check passes again after restoring the original file.
+
+| File | Expected result | Next step |
+| --- | --- | --- |
+| `trial.md` | `drifted` | Confirm the changed source. |
+| `offer.md`, `quote.md` | `at-risk` | Review the two files that used the old trial length. |
+| `banner.md` | `conditional` | Revisit it if the reviewed offer changes. |
+| `login.md` | `fresh` | Leave this independent file alone. |
+
+The two paths are independent. The local check follows declared dependencies
+and file hashes. It cannot infer whether a changed promise is correct.
+To use the same check on your own work, [record the tasks and their inputs](docs/project-workspace.md#tasks-and-review),
+then run `company project impact --check` before shipping.
 
 ## Hire everyone in 60 seconds
 

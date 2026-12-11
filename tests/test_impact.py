@@ -76,6 +76,21 @@ class ImpactTests(unittest.TestCase):
     def cli(self, *args):
         return subprocess.run([sys.executable, str(HELPER), *args], cwd=self.directory, capture_output=True, timeout=30)
 
+    def test_trial_change_example_leaves_the_callers_workspace_untouched(self):
+        before = self.workspace.path.read_bytes()
+        result = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "examples/trial_change.py")],
+            cwd=self.directory, capture_output=True, timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = result.stdout.decode("utf-8")
+        for task, status in (("trial", "drifted"), ("offer", "at-risk"), ("quote", "at-risk"),
+                             ("banner", "conditional"), ("login", "fresh")):
+            self.assertIn(f"{task}.md  {status}", output)
+        self.assertIn("The check passes again.", output)
+        self.assertEqual(self.workspace.path.read_bytes(), before)
+        self.assertEqual(list(self.directory.glob("*.md")), [])
+
     def test_accepted_work_is_fresh_and_the_report_writes_nothing(self):
         self.company()
         before = {str(path.relative_to(self.directory)): path.read_bytes() for path in self.directory.rglob("*") if path.is_file()}

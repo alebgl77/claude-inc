@@ -35,7 +35,7 @@
   <main id="main">
     <figure class="company-team"><img src="company-preview.svg" width="1200" height="630" fetchpriority="high" alt="Organization diagram: peer CEO, CTO and CAIO executives with Developers, Designers, Marketing, Social Media, Finance, Small Business, Legal, Sales, and Growth."><figcaption><span>MEET THE WHOLE COMPANY</span><span>CEO + CTO + CAIO · Nine departments · 64 specialist manuals</span></figcaption></figure>
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy"><p class="eyebrow">— THE COMPANY YOU BRING TO YOUR PROJECT</p><h1 id="hero-title">Bring the vision.<br><em>Meet your<br>company.</em></h1><p class="hero-description">Nine business departments, supported by peer CEO, CTO and CAIO executives in Claude Code. From the first idea to the next release, your whole company works from one project.</p><div class="hero-actions"><a class="button primary" href="#start">Start your company <span aria-hidden="true">↗</span></a><a class="plain-link" href="#departments">Explore departments ↓</a></div><p class="hero-footnote">Your files. Your decisions. A company that remembers the work.</p></div>
+      <div class="hero-copy"><p class="eyebrow">— THE COMPANY YOU BRING TO YOUR PROJECT</p><h1 id="hero-title">Bring the vision.<br><em>Meet your<br>company.</em></h1><p class="hero-description">Nine business departments, supported by peer CEO, CTO and CAIO executives in Claude Code. From the first idea to the next release, your whole company works from one project.</p><div class="hero-actions"><a class="button primary" href="#start">Start your company <span aria-hidden="true">↗</span></a><a class="plain-link" href="#departments">Explore departments ↓</a></div><p class="hero-footnote"><a href="#one-skill">Try one skill in Claude Code, Codex or Gemini CLI ↓</a></p></div>
       <div class="org-preview" aria-label="Company hierarchy"><div class="chart-topline"><span>THE ORGANIZATION</span><span>EST. IN YOUR PROJECT</span></div><div class="founder-node"><span class="eyebrow">YOU · FOUNDER</span><p>The direction.</p></div><div class="chart-stem" aria-hidden="true"></div><div class="executive-team"><div class="executive-node"><span class="eyebrow">CLAUDE · CEO</span><p>Business direction.</p><span>Priorities &amp; arbitration</span></div><a class="executive-node" href="#cto"><span class="eyebrow">CLAUDE · CTO</span><p>Technical direction.</p><span>Architecture, skills &amp; security ↗</span></a><a class="executive-node" href="#caio"><span class="eyebrow">CLAUDE · CAIO</span><p>AI operating quality.</p><span>Workflows, handoffs &amp; adoption ↗</span></a></div><div class="chart-stem" aria-hidden="true"></div><div id="hero-departments" class="hero-departments"></div><p class="chart-caption">9 departments · 54 employee skills · 10 staff skills<br>64 operating manuals, one shared company</p></div>
     </section>
 
@@ -43,6 +43,50 @@
 
     <div class="company-principle"><p>You set the direction.<br><span>The company carries the work.</span></p><div><span>One shared project</span><span>Specialists with operating manuals</span><span>Tasks, dependencies &amp; reviews</span></div></div>
     <noscript><p class="notice">The directory and project tools need JavaScript. You can still <a href="https://github.com/alebgl77/claude-inc#hire-everyone-in-60-seconds">install the company</a> and start from Claude Code.</p></noscript><p id="company-error" class="notice" role="alert" hidden></p>
+    <section id="one-skill" class="trial section" aria-labelledby="trial-title">
+      <div class="trial-intro">
+        <h2 id="trial-title">Try one skill.</h2>
+        <p>Pick a task and take just the manual you need. To try the checker without installing anything, load a sample answer in step 3.</p>
+        <p><a href="https://github.com/alebgl77/claude-inc/blob/main/docs/one-skill.md">Setup, offline use &amp; removal ↗</a></p>
+      </div>
+      <div class="trial-workbench" id="trial-workbench" hidden>
+        <div class="trial-picker">
+          <label>Task<select id="trial-skill" class="installation-select"></select></label>
+          <label>Assistant<select id="trial-agent" class="installation-select"></select></label>
+        </div>
+        <div class="trial-caption"><a id="trial-source"></a><a id="trial-link">Link to this setup ↗</a></div>
+        <div class="trial-row">
+          <label for="trial-install">1. Install in a fresh Git repository</label>
+          <button type="button" class="trial-text" id="trial-copy-install">Copy command</button>
+        </div>
+        <textarea id="trial-install" class="trial-code" readonly rows="3" spellcheck="false" aria-describedby="trial-path"></textarea>
+        <p id="trial-path" class="trial-caption"></p>
+        <p id="trial-install-status" role="status"></p>
+        <div class="trial-row">
+          <label for="trial-prompt" id="trial-prompt-label">2. Paste into the assistant</label>
+          <button type="button" class="trial-text" id="trial-copy-prompt">Copy prompt</button>
+        </div>
+        <textarea id="trial-prompt" class="trial-code" readonly rows="6" spellcheck="false"></textarea>
+        <p id="trial-copy-status" role="status"></p>
+        <div class="trial-row">
+          <label for="trial-answer">3. Check the reply locally</label>
+          <button type="button" class="trial-text" id="trial-sample">Load sample answer</button>
+        </div>
+        <textarea id="trial-answer" class="trial-code" rows="3" autocomplete="off" spellcheck="false" placeholder="Paste just the JSON object" aria-describedby="trial-privacy"></textarea>
+        <div class="trial-actions">
+          <button type="button" class="button primary" id="trial-check">Check answer</button>
+          <p id="trial-result" role="status"></p>
+        </div>
+        <p class="trial-caption" id="trial-privacy">This page compares the fields with a fixed answer. It runs no model and keeps your reply in this tab.</p>
+      </div>
+      <div class="trial-real" id="trial-real" hidden>
+        <h3>Use it on your project</h3>
+        <p>After the example, adapt this request in your assistant. Keep your project data there.</p>
+        <textarea id="trial-template" aria-label="Project prompt template" class="trial-code" readonly rows="8" spellcheck="false"></textarea>
+        <button type="button" class="trial-text" id="trial-copy-template">Copy template</button>
+        <span id="trial-template-status" role="status"></span>
+      </div>
+    </section>
     <section id="departments" class="directory section" aria-labelledby="directory-title">
       <div class="section-heading"><div><p class="eyebrow">01 / MEET YOUR COMPANY</p><h2 id="directory-title">The right expertise.<br>Under one roof.</h2></div><p>Browse every department and its six employees. Each skill has a job, a workflow, and a quality bar.</p></div>
       <div id="cto" class="cto-section" aria-labelledby="cto-title"><div class="section-heading"><div><p class="eyebrow">EXECUTIVE OFFICE / CTO</p><h3 id="cto-title">Technology that serves<br>the business.</h3></div><a class="manual-link" href="https://github.com/alebgl77/claude-inc/blob/main/agents/cto.md">Read the CTO charter ↗</a></div><p class="cto-note">CEO, CTO and CAIO lead together. The CEO sets business priorities and arbitrates tradeoffs. The CTO owns architecture, agent infrastructure, security, skills, and code quality, bringing technical facts and options to the CEO for business decisions. The CAIO advises on cross-team workflows, handoffs, reliability and adoption; department VPs retain delivery ownership.</p><div id="cto-skills" class="staff-list"></div></div>

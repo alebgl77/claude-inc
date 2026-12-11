@@ -9,6 +9,9 @@ release remains v1.5.1 (eight departments and 54 manuals); the additions below
 are available from `main` and have not been tagged as a release.
 
 ### Added
+- Four individual skill trials for Claude Code, Codex and Gemini CLI. The
+  [guide](docs/one-skill.md) covers project-only installation and removal.
+  The browser and offline example share the same prompts and answer checks.
 - A routing desk. `company route "<request>"` asks an assistant who should handle
   a request, from a knowledge base compiled at each call from the installed
   manuals, charters and CEO manual: a lexical shortlist, the complete index of all

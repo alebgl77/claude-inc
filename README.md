@@ -15,6 +15,7 @@ see the [unreleased changelog](CHANGELOG.md#unreleased).
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Contribute](https://img.shields.io/badge/contributions-welcome-orange)](CONTRIBUTING.md)
 
+**[Try one skill](https://alebgl77.github.io/claude-inc/#one-skill)** ·
 **[Build a release plan in your browser](https://alebgl77.github.io/claude-inc/missions.html#mission=release)** ·
 **[Try a change across teams offline](#try-a-change-across-teams)**
 
@@ -42,6 +43,24 @@ operating instructions, and a local task-and-decision record.
 [Architecture and alternatives](docs/architecture.md) ·
 [Visual asset guide](docs/visual-assets.md) ·
 [Roadmap](ROADMAP.md)
+
+## Try one skill
+
+[Choose a task and your assistant](https://alebgl77.github.io/claude-inc/#one-skill).
+Check an AI budget, plan a paired evaluation, reconcile conflicting records or
+review a technical decision. Pick Claude Code, Codex or Gemini CLI to get the
+project-only install command, a fictional case and a template for your own work.
+
+For a quick preview, load the budget sample and change `alert_90` to `true`.
+The local checker flags the mistake because USD 8 of 10 is only 80%.
+You can also try the checker offline from this checkout with Node.js 22+.
+
+```sh
+node examples/one-skill.cjs --self-test
+```
+
+[Install, verify and remove one manual](docs/one-skill.md) ·
+[Read the offline example](examples/one-skill.cjs)
 
 ## Try a change across teams
 

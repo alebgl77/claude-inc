@@ -1,4 +1,4 @@
-[![Claude, Inc. — How long is the trial? The CRM says 14 days. Billing says 7. Who decides?](studio/identity/cover.jpg)](https://alebgl77.github.io/claude-inc/)
+[![Claude, Inc. How long is the trial? The CRM says 14 days. Billing says 7. Who decides?](studio/identity/cover.jpg)](https://alebgl77.github.io/claude-inc/)
 
 # Claude, Inc.
 

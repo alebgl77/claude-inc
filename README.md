@@ -1,39 +1,35 @@
-<div align="center">
+[![Claude, Inc. — How long is the trial? The CRM says 14 days. Billing says 7. Who decides?](studio/identity/cover.jpg)](https://alebgl77.github.io/claude-inc/)
 
 # Claude, Inc.
 
-### Bring a project. Put the company to work.
-
-**Peer CEO, CTO, and CAIO executives · 9 departments · 64 skill manuals.**
-
-**Development source: `1.6.0-dev.0` (unreleased).** The latest published release,
-[v1.5.1](https://github.com/alebgl77/claude-inc/releases/tag/v1.5.1), has eight
-departments, 54 manuals and peer CEO/CTO. Growth and CAIO are additions on `main`;
-see the [unreleased changelog](CHANGELOG.md#unreleased).
-
-[![compliance](https://github.com/alebgl77/claude-inc/actions/workflows/validate.yml/badge.svg)](https://github.com/alebgl77/claude-inc/actions/workflows/validate.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Contribute](https://img.shields.io/badge/contributions-welcome-orange)](CONTRIBUTING.md)
+**What should your agent tell Sales?** Both records are current. Neither takes
+priority. [Make the call in your browser](https://alebgl77.github.io/claude-inc/)
+or [try the same case with `ai-data-steward`](https://alebgl77.github.io/claude-inc/?skill=ai-data-steward&agent=gemini-cli#one-skill)
+in Claude Code, Codex or Gemini CLI.
 
 **[Try one skill](https://alebgl77.github.io/claude-inc/#one-skill)** ·
 **[Build a release plan in your browser](https://alebgl77.github.io/claude-inc/missions.html#mission=release)** ·
 **[Try a change across teams offline](#try-a-change-across-teams)**
 
-</div>
+Claude, Inc. gives your assistant a library of **64 skill manuals** across nine
+departments. Use one on its own or ask the CEO in Claude Code to coordinate
+work across teams. The CEO turns your brief into tasks, collects files and
+review evidence, and resumes from a local project workspace next session.
 
-[![Claude, Inc. company overview](studio/company-team.png)](https://alebgl77.github.io/claude-inc/)
+Claude Code provides the session, agent tools, model and permissions.
+The manuals define the roles and instructions. The project workspace keeps
+the task and decision history.
 
-Claude, Inc. organizes a virtual company around your project. The CEO turns your
-brief into workstreams, delegates to useful departments, collects files and
-review evidence, and resumes from a local project workspace next session. Your
-project can be a product, a business operation, a research effort, or something
-that spans several departments. You do not have to choose a template first.
+**Development source: `1.6.0-dev.0` (unreleased).** The latest published release,
+[v1.5.1](https://github.com/alebgl77/claude-inc/releases/tag/v1.5.1), has eight
+departments, 54 manuals and peer CEO/CTO. Growth and CAIO are additions on `main`.
+See the [unreleased changelog](CHANGELOG.md#unreleased).
 
-The 64 employees are **skill manuals**, not 64 processes running in the
-background. Claude Code supplies the active assistant session, native agent
-tools, configured model, and permissions. The company supplies its roles,
-operating instructions, and a local task-and-decision record.
+[![compliance](https://github.com/alebgl77/claude-inc/actions/workflows/validate.yml/badge.svg)](https://github.com/alebgl77/claude-inc/actions/workflows/validate.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Contribute](https://img.shields.io/badge/contributions-welcome-orange)](CONTRIBUTING.md)
 
+[Company illustration](studio/company-team.png) ·
 [Explore the company](https://alebgl77.github.io/claude-inc/) ·
 [Project workspace guide](docs/project-workspace.md) ·
 [Growth playbook](docs/growth-playbook.md) ·

@@ -309,7 +309,8 @@ test('generated diagrams and executive cards name the current company',()=>{
   const html=fs.readFileSync(path.join(root,'studio/index.html'),'utf8'),h=harness();
   assert.match(html,/alt="[^"]*Developers, Designers, Marketing, Social Media, Finance, Small Business, Legal, Sales, and Growth/);assert.match(html,/CEO, CTO and CAIO lead together/);
   for(const id of ['cto','caio'])assert.doesNotMatch(allText(h.get(id+'-skills')),/Catalog grouping|peer executive of the CEO/);
-  assert.match(html,/og:image:width" content="1200"/);assert.match(html,/og:image:height" content="630"/);assert.match(html,/twitter:image" content="https:\/\/alebgl77.github.io\/claude-inc\/social-preview.png"/);
+  assert.match(html,/og:image:width" content="1280"/);assert.match(html,/og:image:height" content="640"/);
+  assert.ok(html.includes('twitter:image" content="'+identityBase+'cover.jpg"'));
   assert.doesNotMatch(html,/company-team\.png/);
   const diagram=fs.readFileSync(path.join(root,'studio/org-chart.svg'),'utf8');
   for(const skill of [...data.departments.flatMap(d=>d.skills),...data.staff])assert.ok(diagram.includes('>'+skill.id+'</text>'),skill.id);
@@ -317,7 +318,41 @@ test('generated diagrams and executive cards name the current company',()=>{
   assert.equal((diagram.match(/>PEER EXECUTIVE<\/text>/g)||[]).length,3);
 });
 
-test('Pages staging contains every local HTML resource and social image',()=>{
+// Pages stages the original diagrams. The two photographs live in the public repository.
+const identityBase='https://raw.githubusercontent.com/alebgl77/claude-inc/main/studio/identity/';
+function jpegSize(name){
+  const file=path.join(root,'studio','identity',name);
+  assert.ok(fs.lstatSync(file).isFile(),name);
+  const bytes=fs.readFileSync(file);
+  assert.equal(bytes.readUInt16BE(0),0xffd8,name);
+  for(let offset=2;offset+9<bytes.length;){
+    assert.equal(bytes[offset],0xff,name);
+    const marker=bytes[offset+1],length=bytes.readUInt16BE(offset+2);
+    assert.ok(length>=2 && offset+2+length<=bytes.length,name);
+    if(marker===0xc0 || marker===0xc2)return [bytes.readUInt16BE(offset+7),bytes.readUInt16BE(offset+5)];
+    if(marker===0xda)break;
+    offset+=2+length;
+  }
+  assert.fail('Expected a baseline or progressive JPEG frame in '+name);
+}
+
+test('the opening decision leads to the same data stewardship case with or without a model',()=>{
+  const html=fs.readFileSync(path.join(root,'studio/index.html'),'utf8');
+  const readme=fs.readFileSync(path.join(root,'README.md'),'utf8');
+  assert.ok(readme.includes('](studio/identity/cover.jpg)'));
+  assert.ok(html.includes('src="'+identityBase+'paper.jpg"'));
+  assert.deepEqual(jpegSize('paper.jpg'),[900,900]);
+  const trial=app.skillTrial('ai-data-steward','gemini-cli');
+  assert.ok(html.includes('href="'+trial.link.replace('&','&amp;')+'"'));
+  assert.ok(readme.includes('https://alebgl77.github.io/claude-inc/'+trial.link));
+  const choices=[...html.matchAll(/name="duration" type="radio" value="([^"]+)"/g)].map(m=>m[1]);
+  const sample=JSON.parse(trial.sample);
+  assert.deepEqual(choices,[String(sample.crm_days),String(sample.billing_days),'confirm']);
+  assert.equal(sample.trial_days,null);
+  assert.equal(sample.ask_owner,true);
+});
+
+test('Pages staging contains every local HTML resource and social images match repository files',()=>{
   const workflow=fs.readFileSync(path.join(root,'.github/workflows/studio-pages.yml'),'utf8');
   const files=workflow.match(/for file in ([^;\n]+); do/);assert.ok(files,'Pages public file allowlist is missing');
   const copies=files[1].trim().split(/\s+/).map(name=>['studio/'+name,name]);
@@ -339,7 +374,14 @@ test('Pages staging contains every local HTML resource and social image',()=>{
           assert.equal(fs.existsSync(path.join(temporary,local)),true,name+': unpublished '+reference);
         }
       }
-      assert.equal(metadata['og:image'],metadata['twitter:image']);assert.equal(metadata['og:image:type'],'image/png');
+      assert.equal(metadata['og:image'],metadata['twitter:image']);
+      if(name==='index.html'){
+        assert.equal(metadata['og:image'],identityBase+'cover.jpg');
+        assert.equal(metadata['og:image:type'],'image/jpeg');
+        assert.deepEqual(jpegSize('cover.jpg'),[Number(metadata['og:image:width']),Number(metadata['og:image:height'])]);
+        continue;
+      }
+      assert.equal(metadata['og:image:type'],'image/png');
       const preview=fs.readFileSync(path.join(temporary,new URL(metadata['og:image']).pathname.slice(base.pathname.length)));
       assert.deepEqual([...preview.subarray(0,8)],[137,80,78,71,13,10,26,10]);
       assert.equal(Number(metadata['og:image:width']),preview.readUInt32BE(16));assert.equal(Number(metadata['og:image:height']),preview.readUInt32BE(20));
